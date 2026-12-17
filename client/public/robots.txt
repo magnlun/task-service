@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /register
+Disallow: /api/
+Disallow: /ws/
+Disallow: /groups/
+Disallow: /settings
+Disallow: /reset-password/
+Disallow: /forgot-password
+
+Sitemap: https://tasks.veritate.se/sitemap.xml

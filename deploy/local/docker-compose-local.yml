@@ -1,0 +1,16 @@
+include:
+  - path: ../docker-compose.yml
+    env_file: .env
+
+services:
+  server:
+    env_file: .env
+    depends_on:
+      - mailpit
+
+  # Catches every mail the server sends. Read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025" # the web page with the caught mails

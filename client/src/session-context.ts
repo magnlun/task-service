@@ -1,0 +1,25 @@
+import { createContext, useContext } from "react";
+import type { useLiveSession } from "./hooks/useLiveSession";
+import type { Group, Settings } from "./types";
+
+/** What the pages under the signed-in layout need from it */
+export interface SessionContextValue {
+  token: string;
+  groups: Group[];
+  groupsLoaded: boolean;
+  live: ReturnType<typeof useLiveSession>;
+  /** null while loading */
+  settings: Settings | null;
+  settingsError: string;
+  updateSettings: (changes: Partial<Settings>) => Promise<void>;
+  /** After the username was changed: update what is shown and saved */
+  onRenamed: (username: string) => void;
+}
+
+export const SessionContext = createContext<SessionContextValue | null>(null);
+
+export function useSession(): SessionContextValue {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error("useSession must be used inside the signed-in layout");
+  return value;
+}

@@ -1,0 +1,36 @@
+# Run from this folder: docker compose up -d --build
+# Expects the folders server and client next to this one.
+services:
+  server:
+    build: ../server
+    restart: unless-stopped
+    environment:
+      SQLITE_PATH: /data/db.sqlite3
+    volumes:
+      - data:/data # the database. Survives rebuilds and restarts.
+    expose:
+      - "8000" # reachable by the web container only, not from the internet
+
+  web:
+    build:
+      context: ../client
+      args:
+        VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # the HTTPS certificates
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

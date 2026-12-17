@@ -1,0 +1,91 @@
+import os
+from datetime import timedelta
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+INSTALLED_APPS = [
+    "daphne",  # must be first: makes runserver use ASGI
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "knox",
+    "channels",
+    "realtime.apps.RealtimeConfig",
+    "tasks.apps.TasksConfig",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+]
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "APP_DIRS": True,
+    "OPTIONS": {"context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]},
+}]
+ROOT_URLCONF = "config.urls"
+ASGI_APPLICATION = "config.asgi.application"
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": os.environ.get("SQLITE_PATH", BASE_DIR / "db.sqlite3"),
+        "OPTIONS": {
+            "transaction_mode": "IMMEDIATE",  # take the write lock at the start, so writes queue instead of failing
+            "timeout": 20,
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+        },
+    }
+}
+# In-memory works for ONE process only. Use channels_redis in production.
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+]
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["realtime.auth.PushingTokenAuthentication"],
+    "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour"},
+}
+REST_KNOX = {
+    "TOKEN_TTL": timedelta(hours=12),
+    "AUTO_REFRESH": True,
+    'TOKEN_LIMIT_PER_USER': None,
+    'MIN_REFRESH_INTERVAL': 60
+}
+# WebSocket JSON key style: "camel" (taskId), "pascal" (TaskId) or "snake"
+WS_KEY_CASE = "camel"
+# Anyone can create an account. Set to False to switch the register endpoint off.
+ALLOW_REGISTRATION = True
+USE_TZ = True
+TIME_ZONE = "Europe/Stockholm"
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "bc039f9b-a385-42d1-8204-370c106a59cd")
+MICROSOFT_ALLOWED_TENANTS = [t.strip() for t in os.environ.get("MICROSOFT_ALLOWED_TENANTS", "").split(",") if t.strip()]
+# Forgot password. The link in the email starts with SITE_URL, the address people use to open the app.
+SITE_URL = os.environ.get("SITE_URL", "http://localhost").rstrip("/")
+PASSWORD_RESET_TIMEOUT = 60 * 60  # how long a link works, in seconds
+# Without EMAIL_HOST the mail is printed in the server's terminal instead of sent
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST")
+    else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Uppgifter <noreply@localhost>")
+APP_NAME = os.environ.get("APP_NAME", "Uppgifter")
+AUTH_USER_MODEL = "realtime.User"

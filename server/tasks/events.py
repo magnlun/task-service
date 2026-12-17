@@ -1,0 +1,55 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+
+
+def task_group(task_id):
+    return f"task_{task_id}"
+
+
+def serialize_task(task):
+    return {
+        "id": str(task.pk),
+        "title": task.title,
+        "status": task.status,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "series_id": str(task.series_id) if task.series_id else None,
+        "occurrence_at": task.occurrence_at.isoformat() if task.occurrence_at else None,
+        "is_cancelled": task.is_cancelled,
+        "group_id": str(task.effective_group_id) if task.effective_group_id else None,
+        "assignee": task.assignee.username if task.assignee_id else None,
+        "rrule": task.series.rrule if task.series_id else None,
+        "series_ends_at": task.series.ends_at.isoformat() if task.series_id and task.series.ends_at else None,
+    }
+
+
+def publish_task(task):
+    async_to_sync(get_channel_layer().group_send)(task_group(task.pk), {
+        "type": "task.updated",  # calls task_updated() on the consumer
+        "task": serialize_task(task),
+    })
+
+
+def group_channel(group_id):
+    return f"taskgroup_{group_id}"
+
+
+def serialize_series(series):
+    return {
+        "id": str(series.pk),
+        "title": series.title,
+        "rrule": series.rrule,
+        "starts_at": series.starts_at.isoformat(),
+        "ends_at": series.ends_at.isoformat() if series.ends_at else None,
+        "group_id": str(series.group_id) if series.group_id else None,
+    }
+
+
+def publish_to_group(group_id, event, data, actor=None):
+    """Event such as "task.created", sent to the group's subscribers. actor: the username that caused it, if known."""
+    async_to_sync(get_channel_layer().group_send)(group_channel(group_id), {
+        "type": "group.event",
+        "event": event,
+        "group_id": str(group_id),
+        "data": data,
+        "actor": actor,
+    })
