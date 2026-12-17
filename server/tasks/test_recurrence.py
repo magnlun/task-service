@@ -74,3 +74,62 @@ class RecurrenceTests(TransactionTestCase):
         await send("task.unsubscribe", slot)
         self.assertEqual((await ws.receive_json_from())["type"], "task.unsubscribe.ok")
         await ws.disconnect()
+
+
+class SeriesMoveAcrossDstTests(TransactionTestCase):
+    """Moving a whole series counts on the local clock, like the rule does."""
+
+    def setUp(self):
+        from .models import TaskGroup
+        self.user = get_user_model().objects.create_user("anna")
+        self.group = TaskGroup.objects.create(name="Home")
+        self.group.members.add(self.user)
+        self.series = TaskSeries.objects.create(
+            title="Weekly", rrule="FREQ=WEEKLY", group=self.group, starts_at=datetime(2027, 3, 18, 9, tzinfo=TZ),
+        )
+
+    def test_stored_occurrence_on_the_other_side_still_matches_the_rule(self):
+        november = datetime(2027, 11, 4, 9, tzinfo=TZ)  # winter time, like the start
+        services.materialize(self.series, november, status=Task.Status.DONE)
+        first = datetime(2027, 3, 18, 9, tzinfo=TZ)
+        moved = datetime(2027, 4, 1, 9, tzinfo=TZ)  # two weeks on, but in summer time
+        services.update_occurrence(
+            self.group, services.occurrence_id(self.series.pk, first), {"due_date": services.parse_time(moved)},
+            str(self.series.pk), first.isoformat(), scope="all",
+        )
+        self.series.refresh_from_db()
+        self.assertEqual(self.series.starts_at, moved)
+        stored = Task.objects.get(series=self.series)
+        self.assertEqual(stored.occurrence_at, datetime(2027, 11, 18, 9, tzinfo=TZ))  # still 09:00
+        listed = services.list_tasks(
+            self.user, "2027-11-01T00:00:00+01:00", "2027-11-30T23:59:00+01:00", str(self.group.pk))
+        self.assertEqual([t["due_date"] for t in listed], [  # Thursdays at 09:00, and one on the 18th, not two
+            "2027-11-04T08:00:00+00:00", "2027-11-11T08:00:00+00:00",
+            "2027-11-18T08:00:00+00:00", "2027-11-25T08:00:00+00:00",
+        ])
+        self.assertEqual([t["status"] for t in listed], ["todo", "todo", "done", "todo"])
+
+
+class LaterStartTests(TransactionTestCase):
+    """rule(after=...) gives the same occurrences as counting from the first date."""
+
+    def test_same_occurrences(self):
+        from datetime import timedelta
+        firsts = [datetime(2019, 1, 31, 9, 30, tzinfo=TZ), datetime(2020, 2, 29, 23, 15, tzinfo=TZ),
+                  datetime(2018, 3, 25, 2, 30, tzinfo=TZ), datetime(2017, 10, 29, 2, 30, tzinfo=TZ),
+                  datetime(2021, 8, 15, 0, 0, tzinfo=TZ)]
+        rules = ["FREQ=DAILY", "FREQ=DAILY;INTERVAL=3", "FREQ=WEEKLY", "FREQ=WEEKLY;INTERVAL=2",
+                 "FREQ=MONTHLY", "FREQ=MONTHLY;INTERVAL=5", "FREQ=YEARLY", "FREQ=YEARLY;INTERVAL=3",
+                 "FREQ=WEEKLY;BYDAY=MO,TH"]  # the last is not simple: counted from the start as before
+        windows = [datetime(2027, 1, 1, tzinfo=TZ), datetime(2027, 3, 28, 1, tzinfo=TZ),
+                   datetime(2028, 2, 28, 12, tzinfo=TZ), datetime(2019, 2, 1, tzinfo=TZ)]
+        for first in firsts:
+            for rule in rules:
+                series = TaskSeries(title="x", rrule=rule, starts_at=first)
+                for start in windows:
+                    end = start + timedelta(days=366 * 4 if "YEARLY" in rule else 120)
+                    with self.subTest(first=first, rule=rule, start=start):
+                        self.assertEqual(
+                            series.rule(after=start).between(start, end, inc=True),
+                            series.rule().between(start, end, inc=True),
+                        )

@@ -35,6 +35,8 @@ TEMPLATES = [{
     ]},
 }]
 ROOT_URLCONF = "config.urls"
+# Comma separated, e.g. "https://tasks.example.com". Needed by the admin (session + CSRF) behind HTTPS.
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 ASGI_APPLICATION = "config.asgi.application"
 DATABASES = {
     "default": {
@@ -55,7 +57,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["realtime.auth.PushingTokenAuthentication"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour",
+                               "add_member": "30/hour"},
 }
 REST_KNOX = {
     "TOKEN_TTL": timedelta(hours=12),

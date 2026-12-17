@@ -34,7 +34,8 @@ class Base(TransactionTestCase):
 
 class RegisterTests(Base):
     def test_register(self):
-        ok = self.client.post("/api/register/", {"username": "dan", "password": "a-long-pass-123"},
+        ok = self.client.post("/api/register/",
+                              {"username": "dan", "password": "a-long-pass-123", "email": "dan@example.com"},
                               content_type="application/json")
         self.assertEqual(ok.status_code, 201)
         login = self.client.post("/api/login/", {"username": "dan", "password": "a-long-pass-123"},
@@ -43,12 +44,14 @@ class RegisterTests(Base):
 
     def test_rejected(self):
         post = lambda **d: self.client.post("/api/register/", d, content_type="application/json")
-        self.assertEqual(post(username="ANNA", password="a-long-pass-123").status_code, 400)  # taken
-        weak = post(username="eve", password="123")
+        mail = "eve@example.com"
+        self.assertEqual(post(username="ANNA", password="a-long-pass-123", email=mail).status_code, 400)  # taken
+        weak = post(username="eve", password="123", email=mail)
         self.assertEqual(weak.status_code, 400)
         self.assertIn("password", weak.json())
-        self.assertEqual(post(username="bad name!", password="a-long-pass-123").status_code, 400)
-        self.assertEqual(post(username="eve").status_code, 400)
+        self.assertEqual(post(username="bad name!", password="a-long-pass-123", email=mail).status_code, 400)
+        self.assertEqual(post(username="eve", email=mail).status_code, 400)
+        self.assertEqual(post(username="eve", password="a-long-pass-123").status_code, 400)  # no email
         self.assertFalse(get_user_model().objects.filter(username="eve").exists())
 
     @override_settings(ALLOW_REGISTRATION=False)
@@ -76,6 +79,20 @@ class MemberTests(Base):
         self.assertEqual(self.call("post", members, self.bo, {"username": "cleo"}).status_code, 404)  # not a member
         self.assertEqual(self.call("get", members, self.bo).status_code, 404)
         self.assertEqual(self.call("post", members, None, {"username": "bo"}).status_code, 401)
+
+    def test_invite_ignores_case(self):
+        res = self.call("post", self.url + "members/", self.anna, {"username": "BO"})
+        self.assertEqual((res.status_code, res.json()["username"]), (201, "bo"))
+
+    def test_adding_members_is_rate_limited(self):
+        from unittest import mock
+        from .views import AddMemberThrottle
+        members = self.url + "members/"
+        with mock.patch.object(AddMemberThrottle, "THROTTLE_RATES", {"add_member": "2/hour"}):
+            codes = [self.call("post", members, self.anna, {"username": name}).status_code
+                     for name in ("bo", "nobody", "cleo")]
+            self.assertEqual(codes, [201, 404, 429])
+            self.assertEqual(self.call("get", members, self.anna).status_code, 200)  # reading is not limited
 
     def test_last_member_cannot_leave(self):
         leave = self.url + "members/me/"

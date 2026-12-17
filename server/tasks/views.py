@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import generics, permissions, serializers
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from realtime.casing import from_wire, to_wire
@@ -89,10 +90,17 @@ class GroupDetail(ActorMixin, APIView):
         return Response(status=204)
 
 
+class AddMemberThrottle(UserRateThrottle):
+    scope = "add_member"  # limits adding people at random, and probing which usernames exist
+
+
 class GroupMembers(ActorMixin, APIView):
-    """GET: the members. POST {"username"}: add a member right away."""
+    """GET: the members. POST {"username"}: add a member right away. The username is not case sensitive."""
 
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_throttles(self):
+        return [AddMemberThrottle()] if self.request.method == "POST" else []
 
     def get(self, request, group_id):
         group = member_group(request.user, group_id)
@@ -104,7 +112,7 @@ class GroupMembers(ActorMixin, APIView):
         username = json_object(request).get("username")
         if not isinstance(username, str) or not username.strip():
             raise ValidationError({"username": ["This field is required."]})
-        user = User.objects.filter(username=username.strip(), is_active=True).first()
+        user = User.objects.filter(username__iexact=username.strip(), is_active=True).first()
         if user is None:
             raise NotFound("No such user.")
         if group.members.filter(pk=user.pk).exists():

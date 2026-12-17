@@ -1,3 +1,4 @@
+# First: cp .env.example .env (the .env file is not in git)
 include:
   - path: ../docker-compose.yml
     env_file: .env

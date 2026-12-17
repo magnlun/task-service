@@ -8,6 +8,8 @@ from knox.models import AuthToken
 from config.asgi import application
 from .protocol import user_group
 
+User = get_user_model()
+
 
 class SocketTests(TransactionTestCase):
     async def test_session_flow(self):
@@ -49,3 +51,45 @@ class AdminFlagTests(TransactionTestCase):
             await ws.send_json_to({"type": "auth", "id": "1", "payload": {"token": token}})
             self.assertIs((await ws.receive_json_from())["payload"]["isAdmin"], staff)
             await ws.disconnect()
+
+
+class AccountTests(TransactionTestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("anna", email="anna@example.com", password="x-long-password-1")
+        self.headers = {"authorization": f"Token {AuthToken.objects.create(self.user)[1]}"}
+
+    def patch(self, data):
+        return self.client.patch("/api/account/", data, content_type="application/json", headers=self.headers)
+
+    def test_profile_changes_are_saved(self):
+        res = self.patch({"username": "anna2", "email": "new@example.com"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["username"], "anna2")
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.username, self.user.email), ("anna2", "new@example.com"))
+
+    def test_rejected_changes_are_not_saved(self):
+        User.objects.create_user("bo", email="bo@example.com")
+        self.assertEqual(self.patch({"email": "BO@example.com"}).status_code, 400)
+        self.assertEqual(self.patch({"email": ""}).status_code, 400)  # has a password, so needs an email
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "anna@example.com")
+
+
+class LoginTests(TransactionTestCase):
+    def test_login_makes_a_token_but_no_django_session(self):
+        user = User.objects.create_user("anna", password="x-long-password-1")
+        res = self.client.post("/api/login/", {"username": "anna", "password": "x-long-password-1"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(AuthToken.objects.filter(user=user).count(), 1)
+        self.assertNotIn("sessionid", res.cookies)
+        from django.contrib.sessions.models import Session
+        self.assertEqual(Session.objects.count(), 0)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.last_login)  # still set: it is what ends a password reset link
+
+    def test_wrong_password(self):
+        User.objects.create_user("anna", password="x-long-password-1")
+        res = self.client.post("/api/login/", {"username": "anna", "password": "wrong"})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(AuthToken.objects.count(), 0)

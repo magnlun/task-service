@@ -16,6 +16,7 @@ MAX_TOKEN_AGE = 600  # seconds. A login is sent at once, so an old token is a st
 
 _jwks = jwt.PyJWKClient(JWKS_URL, cache_keys=True, lifespan=3600)  # fetches and remembers Microsoft's keys
 
+
 def verify_id_token(id_token):
     client_id = settings.MICROSOFT_CLIENT_ID
     if not client_id:
@@ -38,12 +39,6 @@ def verify_id_token(id_token):
         raise SignInError("Inloggningen är för gammal. Försök igen.")
     return claims
 
-
-PENDING_SALT, PENDING_MAX_AGE = "microsoft-pending", 900  # seconds to fill in the email
-
-
-def identity_key(claims):
-    return claims["tid"], claims.get("oid") or claims["sub"]
 
 class Microsoft(Provider):
     id = "microsoft"

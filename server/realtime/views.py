@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.contrib.auth import get_user_model, login, password_validation
+from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
@@ -33,7 +33,7 @@ class LoginView(KnoxLoginView):
     def post(self, request, format=None):
         serializer = AuthTokenSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        login(request, serializer.validated_data["user"])
+        request.user = serializer.validated_data["user"]  # Knox makes the token for request.user
         return super().post(request, format=format)
 
     def get_token_ttl(self):
@@ -121,8 +121,11 @@ class AccountView(APIView):
         return Response(to_wire(AccountSerializer(request.user).data))
 
     def patch(self, request):
-        serializer = AccountSerializer(request.user, data=request.data, partial=True)
+        if not isinstance(request.data, dict):
+            raise ValidationError("Send a JSON object.")
+        serializer = AccountSerializer(request.user, data=from_wire(request.data), partial=True)
         serializer.is_valid(raise_exception=True)
+        serializer.save()
         return Response(to_wire(AccountSerializer(request.user).data))
 
 
@@ -203,18 +206,6 @@ class SettingsView(APIView):
                 push_expiry(token)
 
 
-def _body(request, name):
-    value = request.data.get(name) if isinstance(request.data, dict) else None
-    if not isinstance(value, str):
-        raise ValidationError(f"Send {name}.")
-    return value
-
-
-class MicrosoftEmailSerializer(serializers.Serializer):
-    pending = serializers.CharField()
-    email = serializers.EmailField(max_length=254)
-
-
 class ResetRequestThrottle(AnonRateThrottle):
     scope = "reset"  # an email is sent, so how many one visitor can ask for is limited
 
@@ -279,8 +270,7 @@ class ExternalSessionView(LoginView):
     def sign_in(self, request, user, format=None):
         if not user.is_active:
             raise ValidationError("Kontot är avstängt.")
-        user.backend = "django.contrib.auth.backends.ModelBackend"
-        login(request, user)
+        request.user = user
         return KnoxLoginView.post(self, request, format=format)  # not LoginView.post: that checks a password
 
     def get_post_response_data(self, request, token, instance):

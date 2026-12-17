@@ -1,7 +1,9 @@
+import re
 import uuid
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from dateutil.rrule import rrulestr
+from dateutil.rrule import DAILY, MONTHLY, WEEKLY, YEARLY, rrule, rrulestr
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -16,6 +18,10 @@ class TaskGroup(models.Model):
 
     def __str__(self):
         return self.name
+
+
+# The rules the app makes itself. Only these can be counted from a later start (see TaskSeries.rule).
+SIMPLE_RULE = re.compile(r"^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;INTERVAL=([1-9][0-9]*))?$")
 
 
 class TaskSeries(models.Model):
@@ -42,9 +48,37 @@ class TaskSeries(models.Model):
     def __str__(self):
         return self.title
 
-    def rule(self):
-        # Expand in local time so the clock time survives daylight saving changes
+    def rule(self, after=None):
+        """The rule, expanded in local time so the clock time survives daylight saving changes.
+
+        after: an aware time. The occurrences from then on are the same, but for a simple rule (one the app makes)
+        counting starts a period or more before it instead of at the first date, so an old series stays fast.
+        """
         first = self.starts_at.astimezone(ZoneInfo(self.timezone))
+        match = SIMPLE_RULE.match(self.rrule) if after is not None else None
+        if not match:
+            return rrulestr(self.rrule, dtstart=first)
+        freq, interval = match.group(1), int(match.group(2) or 1)
+        local_after, wall, tz = after.astimezone(first.tzinfo), first.replace(tzinfo=None), first.tzinfo
+        if freq in ("DAILY", "WEEKLY"):
+            step = interval * (7 if freq == "WEEKLY" else 1)
+            periods = (local_after.date() - first.date()).days // step - 1
+            if periods > 0:
+                start = wall + timedelta(days=periods * step)
+                return rrule(DAILY if freq == "DAILY" else WEEKLY, interval=interval, dtstart=start.replace(tzinfo=tz))
+        elif freq == "MONTHLY":
+            periods = ((local_after.year - first.year) * 12 + local_after.month - first.month) // interval - 1
+            if periods > 0:
+                month = first.month - 1 + periods * interval
+                start = wall.replace(year=first.year + month // 12, month=month % 12 + 1, day=1)
+                # The day is given, since the new start is the 1st: a 31st still skips the shorter months
+                return rrule(MONTHLY, interval=interval, dtstart=start.replace(tzinfo=tz), bymonthday=first.day)
+        else:
+            periods = (local_after.year - first.year) // interval - 1
+            if periods > 0:
+                start = wall.replace(year=first.year + periods * interval, month=1, day=1)
+                return rrule(YEARLY, interval=interval, dtstart=start.replace(tzinfo=tz),
+                             bymonth=first.month, bymonthday=first.day)
         return rrulestr(self.rrule, dtstart=first)
 
     def clean(self):

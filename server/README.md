@@ -71,11 +71,12 @@ seriesId och occurrenceAt, vilka identifierar den för t.ex. task.set_status.
 
 ## Medlemmar, skapa och ta bort (REST)
 Alla anrop utom registrering kräver "Authorization: Token <token>". Nycklar i camelCase.
-- POST /api/register/ {"username","password"}: skapar konto (201), logga sedan in.
+- POST /api/register/ {"username","password","email"}: skapar konto (201), logga sedan in.
   Stängs av med ALLOW_REGISTRATION = False. Lösenord valideras av Djangos regler.
 - GET /api/groups/<id>/members/: medlemmar.
 - POST /api/groups/<id>/members/ {"username"}: bjud in (läggs till direkt, ingen
-  acceptering). Den inbjudna får WebSocket-meddelandet group.invited.
+  acceptering). Användarnamnet är inte skiftlägeskänsligt. Högst 30 per timme och användare
+  (add_member i DEFAULT_THROTTLE_RATES). Den inbjudna får WebSocket-meddelandet group.invited.
 - DELETE /api/groups/<id>/members/me/: lämna gruppen. Sista medlemmen får 409.
   Uppgifter man var ansvarig för i gruppen blir utan ansvarig.
 - DELETE /api/groups/<id>/: ta bort gruppen med uppgifter och serier. Endast när man är

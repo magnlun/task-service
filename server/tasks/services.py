@@ -1,6 +1,7 @@
 """Recurring tasks are calculated on demand. A Task row is stored only when changed."""
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -89,18 +90,32 @@ def update_occurrence(group, task_id, changes, series_id, occurrence_at, scope="
     with transaction.atomic():
         series, at, stored = _locked_slot(group, task_id, series_id, occurrence_at)
         moved_to = changes.get("due_date", at)
-        delta = moved_to - at
         if scope == "all" or at <= series.starts_at:
-            return _edit_whole_series(series, at, changes, delta)
-        return _split_series(series, at, stored, changes, delta)
+            return _edit_whole_series(series, at, changes, moved_to)
+        return _split_series(series, at, stored, changes, moved_to - at)
 
 
-def _edit_whole_series(series, at, changes, delta):
+def _wall(series, at):
+    """The series' local clock time of `at`, without a time zone."""
+    return at.astimezone(ZoneInfo(series.timezone)).replace(tzinfo=None)
+
+
+def _shift(series, at, delta):
+    """`at` moved by delta on the series' local clock, as the rule counts, back in UTC.
+    So 09:00 stays 09:00 on both sides of a daylight saving change."""
+    return (_wall(series, at) + delta).replace(tzinfo=ZoneInfo(series.timezone)).astimezone(timezone.utc)
+
+
+def _edit_whole_series(series, at, changes, moved_to):
     if "assignee_id" in changes:
         series.default_assignee_id = changes["assignee_id"]
         series.occurrences.filter(status=Task.Status.TODO).update(assignee_id=changes["assignee_id"])
+    # Measured on the local clock, not in UTC: a move across a daylight saving change is otherwise an hour off
+    # for the occurrences on the other side of it. A rule has whole seconds.
+    delta = _wall(series, moved_to) - _wall(series, at)
+    delta -= timedelta(microseconds=delta.microseconds)
     if delta:
-        series.starts_at += delta
+        series.starts_at = _shift(series, series.starts_at, delta)
         if series.ends_at and series.ends_at < series.starts_at:
             raise EndsBeforeStart("The series would end before it starts.")
         # An occurrence's id and slot come from its time, so stored ones are stored again at the new time
@@ -109,16 +124,16 @@ def _edit_whole_series(series, at, changes, delta):
         series.occurrences.all().delete()
         series.save()
         for row in rows:
-            new_at = row["occurrence_at"] + delta
+            new_at = _shift(series, row["occurrence_at"], delta)
             Task.objects.create(
                 id=occurrence_id(series.pk, new_at), series=series, occurrence_at=new_at,
                 title=row["title"], assignee_id=row["assignee_id"], status=row["status"],
                 is_cancelled=row["is_cancelled"],
-                due_date=row["due_date"] + delta if row["due_date"] else new_at,
+                due_date=_shift(series, row["due_date"], delta) if row["due_date"] else new_at,
             )
     else:
         series.save()
-    now_at = at + delta
+    now_at = _shift(series, at, delta)
     return series.occurrences.filter(occurrence_at=now_at).first() or virtual_task(series, now_at)
 
 
@@ -163,7 +178,7 @@ def occurrence_times(series, start, end):
         end = min(end, series.ends_at)
     if end < start:
         return []
-    return [at.astimezone(timezone.utc) for at in series.rule().between(start, end, inc=True)]
+    return [at.astimezone(timezone.utc) for at in series.rule(after=start).between(start, end, inc=True)]
 
 
 def virtual_task(series, at):
@@ -278,9 +293,8 @@ def update_group_task(group, task_id, changes, series_id=None, occurrence_at=Non
             raise NotFound
         return materialize(series, at, **changes)
 
-    task = Task.objects.filter(
-        Q(group=group) | Q(series__group=group), pk=task_id, is_cancelled=False
-    ).first()
+    # Only one-off tasks here: an occurrence is changed through its series and time (above)
+    task = Task.objects.filter(group=group, series__isnull=True, pk=task_id, is_cancelled=False).first()
     if task is None:
         raise NotFound
     for name, value in changes.items():
