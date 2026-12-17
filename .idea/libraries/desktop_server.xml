@@ -1,9 +1,0 @@
-<component name="libraryTable">
-  <library name="desktop_server">
-    <CLASSES>
-      <root url="jar://$PROJECT_DIR$/desktop_server/desktop_server.zip!/" />
-    </CLASSES>
-    <JAVADOC />
-    <SOURCES />
-  </library>
-</component>
