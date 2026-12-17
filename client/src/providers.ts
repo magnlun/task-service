@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
+import { google } from "./google";
 import { microsoft } from "./microsoft";
 
-/** A way to sign in with another service. To add one (Google, say): write it like microsoft.tsx and list it below. */
+/** A way to sign in with another service. To add one: write it like microsoft.tsx or google.tsx and list it below. */
 export interface Provider {
     /** The same id as on the server, in /api/login/<id>/ */
     id: string;
@@ -13,6 +14,6 @@ export interface Provider {
     Icon: ComponentType<{ className?: string }>;
 }
 
-export const providers: Provider[] = [microsoft].filter((provider) => provider.enabled);
+export const providers: Provider[] = [microsoft, google].filter((provider) => provider.enabled);
 
 export const providerLabel = (id: string) => providers.find((p) => p.id === id)?.label ?? id;

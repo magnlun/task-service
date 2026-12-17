@@ -1,0 +1,22 @@
+{% extends "realtime/email/base.html" %}
+{% block title %}{% if change %}Bekräfta din nya e-postadress{% else %}Bekräfta din e-postadress{% endif %}{% endblock %}
+{% block preview %}{% if change %}Bekräfta {{ email }} som ny adress för ditt konto.{% else %}Ett klick till, så är ditt konto klart.{% endif %}{% endblock %}
+{% block content %}
+{% if change %}
+<h1 style="margin:0 0 16px 0;font-size:22px;line-height:28px;font-weight:600;color:#111827;">Bekräfta din nya e-postadress</h1>
+<p style="margin:0 0 16px 0;">Hej {{ username }}! Du har bett om att få byta e-postadress till {{ email }}. Klicka på knappen så börjar vi använda den. Tills dess gäller din gamla adress.</p>
+{% else %}
+<h1 style="margin:0 0 16px 0;font-size:22px;line-height:28px;font-weight:600;color:#111827;">Välkommen, {{ username }}!</h1>
+<p style="margin:0 0 16px 0;">Klicka på knappen för att bekräfta din e-postadress, så är ditt konto klart och du loggas in.</p>
+{% endif %}
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+  <tr>
+    <td style="background-color:#4f46e5;border-radius:8px;">
+      <a href="{{ link }}" style="display:inline-block;padding:12px 24px;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;">{% if change %}Bekräfta ny adress{% else %}Bekräfta och logga in{% endif %}</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 16px 0;">Länken gäller i {{ hours }} timmar och kan bara användas en gång.</p>
+<p style="margin:0;font-size:14px;line-height:20px;color:#6b7280;">Fungerar inte knappen? Kopiera den här adressen till webbläsaren:<br><a href="{{ link }}" style="color:#4f46e5;word-break:break-all;">{{ link }}</a></p>
+{% endblock %}
+{% block footer %}{% if change %}Har du inte bett om detta kan du ignorera mejlet. Adressen på kontot ändras inte.{% else %}Har du inte skapat något konto kan du ignorera mejlet. Kontot tas bort om det inte bekräftas.{% endif %}{% endblock %}

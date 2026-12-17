@@ -7,6 +7,11 @@ from django.db.models.functions import Lower
 
 class User(AbstractUser):
     email = models.EmailField(blank=True)
+    # False for an account made by signing up, until the link mailed to its address is opened. It can not log in
+    # before that. True by default, so users made in the admin, a shell or by createsuperuser can log in.
+    email_confirmed = models.BooleanField(default=True)
+    # A new address the user has asked for. It replaces email when the link mailed to it is opened.
+    pending_email = models.EmailField(blank=True)
 
     class Meta:
         constraints = [

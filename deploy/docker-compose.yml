@@ -16,6 +16,7 @@ services:
       context: ../client
       args:
         VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     depends_on:
       - server

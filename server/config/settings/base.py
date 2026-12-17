@@ -58,7 +58,7 @@ AUTH_PASSWORD_VALIDATORS = [
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["realtime.auth.PushingTokenAuthentication"],
     "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour",
-                               "add_member": "30/hour"},
+                               "add_member": "30/hour", "confirm": "20/hour", "confirm_resend": "5/hour"},
 }
 REST_KNOX = {
     "TOKEN_TTL": timedelta(hours=12),
@@ -76,9 +76,17 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "bc039f9b-a385-42d1-8204-370c106a59cd")
 MICROSOFT_ALLOWED_TENANTS = [t.strip() for t in os.environ.get("MICROSOFT_ALLOWED_TENANTS", "").split(",") if t.strip()]
+# The OAuth client id of a "Web application" in Google Cloud. Empty = no Google sign-in.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+# Comma separated Google Workspace domains (example.com). Empty = any Google account, personal ones too.
+GOOGLE_ALLOWED_DOMAINS = [d.strip() for d in os.environ.get("GOOGLE_ALLOWED_DOMAINS", "").split(",") if d.strip()]
 # Forgot password. The link in the email starts with SITE_URL, the address people use to open the app.
 SITE_URL = os.environ.get("SITE_URL", "http://localhost").rstrip("/")
 PASSWORD_RESET_TIMEOUT = 60 * 60  # how long a link works, in seconds
+# A new account can not log in before the link mailed to its address is opened, and a changed address is used only
+# when the link mailed to the new one is. Needs working email. Off: accounts and addresses are used at once.
+REQUIRE_EMAIL_CONFIRMATION = os.environ.get("REQUIRE_EMAIL_CONFIRMATION", "true").lower() == "true"
+EMAIL_CONFIRMATION_TIMEOUT = 24 * 60 * 60  # how long a confirmation link works, in seconds
 # Without EMAIL_HOST the mail is printed in the server's terminal instead of sent
 EMAIL_BACKEND = (
     "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST")

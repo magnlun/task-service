@@ -112,7 +112,8 @@ class GroupMembers(ActorMixin, APIView):
         username = json_object(request).get("username")
         if not isinstance(username, str) or not username.strip():
             raise ValidationError({"username": ["This field is required."]})
-        user = User.objects.filter(username__iexact=username.strip(), is_active=True).first()
+        # Not an account that has not been confirmed: it can not log in, and may be someone else's address
+        user = User.objects.filter(username__iexact=username.strip(), is_active=True, email_confirmed=True).first()
         if user is None:
             raise NotFound("No such user.")
         if group.members.filter(pk=user.pk).exists():

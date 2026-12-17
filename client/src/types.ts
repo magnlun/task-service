@@ -86,7 +86,14 @@ export interface Member {
     username: string;
 }
 
-export interface Account { username: string; email: string, hasPassword: boolean; identities: string[]; }
+export interface Account {
+    username: string;
+    email: string;
+    /** A new address that is used once the link mailed to it is opened. "" if none. */
+    pendingEmail: string;
+    hasPassword: boolean;
+    identities: string[];
+}
 
 export type SessionLength = "12h" | "1d" | "7d" | "30d";
 

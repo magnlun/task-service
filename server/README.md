@@ -71,7 +71,8 @@ seriesId och occurrenceAt, vilka identifierar den för t.ex. task.set_status.
 
 ## Medlemmar, skapa och ta bort (REST)
 Alla anrop utom registrering kräver "Authorization: Token <token>". Nycklar i camelCase.
-- POST /api/register/ {"username","password","email"}: skapar konto (201), logga sedan in.
+- POST /api/register/ {"username","password","email"}: skapar konto (201) {"username","needsConfirmation","email"}.
+  Med needsConfirmation mejlas en länk, och kontot kan logga in först när den öppnats (se nedan).
   Stängs av med ALLOW_REGISTRATION = False. Lösenord valideras av Djangos regler.
 - GET /api/groups/<id>/members/: medlemmar.
 - POST /api/groups/<id>/members/ {"username"}: bjud in (läggs till direkt, ingen
@@ -99,3 +100,33 @@ Admin kan fortfarande ta bort den sista medlemmen; regeln gäller bara API:t.
   för gruppens egna medlemmar. (POST .../members/ bekräftar dock om ett visst
   användarnamn finns, vilket behövs för att bjuda in. /admin/ visar alla för administratörer.)
 - WebSocket-meddelandet task.set_status är oförändrat och kräver fortfarande att man är ansvarig.
+
+## Bekräfta e-postadress
+Styrs av REQUIRE_EMAIL_CONFIRMATION (miljövariabel, standard true; kräver fungerande e-post).
+Koden finns i realtime/confirmation.py.
+- Nya konton (registrering, och första inloggningen med Microsoft) får email_confirmed = False och kan inte
+  logga in förrän länken i mejlet öppnats. POST /api/login/ ger då 403 {"code":"email_unconfirmed"}, och
+  /api/login/<provider>/ ger {"needsConfirmation": true, "email"} (och mejlar länken igen).
+- Länken: {SITE_URL}/confirm-email/<uid>/<token>, gäller EMAIL_CONFIRMATION_TIMEOUT (ett dygn) och en gång.
+  POST /api/confirm-email/ {"uid","token"} ger för ett nytt konto {"kind":"signup","token","expiry","username"}
+  (inloggad direkt), och för en ny adress {"kind":"change","email"}.
+- POST /api/confirm-email/resend/ {"username","password"} -> 204: mejlar länken igen (5 per timme).
+- Byte av e-post (PATCH /api/account/) sparas som pendingEmail och används först när länken till den nya
+  adressen öppnats. Den nuvarande adressen igen avbryter bytet. "" (ingen adress) kräver ingen länk.
+- Ett obekräftat konto som är äldre än ett dygn och aldrig loggat in tas bort vid nästa registrering, så att
+  användarnamnet och adressen blir lediga.
+- Återställt lösenord bekräftar också adressen (länken gick ju dit). Obekräftade konton kan inte bjudas in i grupper.
+- Användare som skapas i admin, shell eller med createsuperuser, och alla som fanns före migrering 0003, räknas
+  som bekräftade.
+
+## Logga in med Google
+Som Microsoft: knappen öppnar Googles inloggning i ett popup-fönster (OpenID Connect, response_type=id_token
+med nonce), och ID-token skickas till POST /api/login/google/. Servern kontrollerar signatur, mottagare,
+utfärdare och ålder (realtime/google.py). Nya konton bekräftar e-postadressen som alla andra.
+Uppsättning i Google Cloud Console (APIs & Services > Credentials):
+- Skapa ett OAuth-klient-ID av typen "Web application".
+- Authorized JavaScript origins: sidans adress, t.ex. https://tasks.example.com (lokalt http://localhost).
+- Authorized redirect URIs: <adressen>/google-callback.html.
+- Sätt klient-ID:t i GOOGLE_CLIENT_ID (servern) och som byggargument VITE_GOOGLE_CLIENT_ID (klienten;
+  docker-compose.yml tar det från GOOGLE_CLIENT_ID). Tomt = ingen Google-knapp.
+- GOOGLE_ALLOWED_DOMAINS (valfritt): kommaseparerade Workspace-domäner som får logga in. Tomt = alla konton.

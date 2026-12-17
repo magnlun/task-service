@@ -3,7 +3,21 @@ import { ApiError, api, errorText } from "../api";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
 import { providers } from "../providers";
 
-type ExternalAnswer = { token: string; username: string } | { needsEmail: true; pending: string };
+type ExternalAnswer =
+  | { token: string; username: string }
+  | { needsEmail: true; pending: string }
+  | { needsConfirmation: true; email: string };
+
+/** A new account that may log in once the link mailed to it is opened */
+export interface AwaitingConfirmation {
+  /** Where the link went, if known */
+  email: string;
+  /** Kept only so the mail can be sent again (a password login). Never stored. */
+  credentials?: { username: string; password: string };
+}
+
+const isUnconfirmed = (err: unknown) =>
+  err instanceof ApiError && err.status === 403 && (err.body as { code?: string } | null)?.code === "email_unconfirmed";
 
 /** Logging in and out, and remembering the session. Opening the socket is up to useLiveSession. */
 export function useAuth() {
@@ -11,6 +25,7 @@ export function useAuth() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pendingExternal, setPendingExternal] = useState<string | null>(null);
+  const [awaiting, setAwaiting] = useState<AwaitingConfirmation | null>(null);
 
   function start(next: Session) {
     saveSession(next);
@@ -27,7 +42,8 @@ export function useAuth() {
       });
       start({ token: res.token, username: user });
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 400 ? "Fel användarnamn eller lösenord." : errorText(err));
+      if (isUnconfirmed(err)) setAwaiting({ email: "", credentials: { username: user, password } });
+      else setError(err instanceof ApiError && err.status === 400 ? "Fel användarnamn eller lösenord." : errorText(err));
     } finally {
       setBusy(false);
     }
@@ -36,14 +52,32 @@ export function useAuth() {
   async function register(username: string, email: string, password: string) {
     setBusy(true);
     setError("");
+    let res: { needsConfirmation: boolean; email: string };
     try {
-      await api("/api/register/", { method: "POST", body: { username, email, password } });
+      res = await api("/api/register/", { method: "POST", body: { username, email, password } });
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
       return;
     }
-    await login(username, password);
+    if (res.needsConfirmation) {
+      setAwaiting({ email: res.email, credentials: { username, password } });
+      setBusy(false);
+    } else {
+      await login(username, password);
+    }
+  }
+
+  /** Mail the confirmation link again. Throws if the server says no. */
+  async function resendConfirmation() {
+    const credentials = awaiting?.credentials;
+    if (!credentials) return;
+    await api("/api/confirm-email/resend/", { method: "POST", body: credentials });
+  }
+
+  function stopAwaiting() {
+    setAwaiting(null);
+    setError("");
   }
 
   /** Forget the session here only. For when the server has already rejected the token. */
@@ -75,6 +109,9 @@ export function useAuth() {
       if ("needsEmail" in res) {
         setPendingExternal(res.pending);
       }
+      else if ("needsConfirmation" in res) {
+        setAwaiting({ email: res.email });
+      }
       else {
         start({ token: res.token, username: res.username });
       }
@@ -90,12 +127,13 @@ export function useAuth() {
     setBusy(true);
     setError("");
     try {
-      const res = await api<{ token: string; username: string }>("/api/login/external/email/", {
+      const res = await api<ExternalAnswer>("/api/login/external/email/", {
         method: "POST",
         body: { pending: pendingExternal, email },
       });
       setPendingExternal(null);
-      start({ token: res.token, username: res.username });
+      if ("needsConfirmation" in res) setAwaiting({ email: res.email });
+      else if ("token" in res) start({ token: res.token, username: res.username });
     } catch (err) {
       const taken = err instanceof ApiError && err.status === 400 && (err.body as { email?: string[] } | null)?.email;
       setError(
@@ -128,5 +166,10 @@ export function useAuth() {
     pendingExternal: pendingExternal !== null,
     completeExternal,
     cancelExternal,
+    awaiting,
+    resendConfirmation,
+    stopAwaiting,
+    /** Start a session the server has already made, e.g. by opening a confirmation link */
+    signedIn: (token: string, username: string) => start({ token, username }),
   };
 }

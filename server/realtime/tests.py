@@ -66,7 +66,9 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["username"], "anna2")
         self.user.refresh_from_db()
-        self.assertEqual((self.user.username, self.user.email), ("anna2", "new@example.com"))
+        # The new address waits for its link to be opened (realtime/test_confirmation.py)
+        self.assertEqual((self.user.username, self.user.email, self.user.pending_email),
+                         ("anna2", "anna@example.com", "new@example.com"))
 
     def test_rejected_changes_are_not_saved(self):
         User.objects.create_user("bo", email="bo@example.com")

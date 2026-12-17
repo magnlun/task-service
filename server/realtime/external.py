@@ -6,6 +6,7 @@ from django.core import signing
 from django.db import transaction
 
 from tasks.models import ExternalIdentity, email_in_use
+from .confirmation import forget_stale_signups, required as confirmation_required
 from .providers import SignInError
 
 User = get_user_model()
@@ -39,12 +40,14 @@ def known_user(provider_id, subject):
 
 def create_user(provider_id, subject, name, email):
     with transaction.atomic():
-        user = User.objects.create_user(free_username(name), email=email)  # no password
+        # no password. Not confirmed yet: the address came from the provider or was typed in, and is not proven
+        user = User.objects.create_user(free_username(name), email=email, email_confirmed=not confirmation_required())
         ExternalIdentity.objects.create(user=user, provider=provider_id, subject=subject)
     return user
 
 
 def user_for(provider_id, identity):
+    forget_stale_signups()
     user = known_user(provider_id, identity.subject)
     if user:
         return user
@@ -62,6 +65,7 @@ def user_from_pending(pending, email):
         data = signing.loads(pending, salt=PENDING_SALT, max_age=PENDING_MAX_AGE)
     except signing.BadSignature:
         raise SignInError("Inloggningen är för gammal. Försök igen.") from None
+    forget_stale_signups()
     user = known_user(data["provider"], data["subject"])  # already made, say by a double click
     if user:
         return user

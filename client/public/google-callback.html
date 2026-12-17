@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Google</title>
+<!-- Google sends the sign-in here, in the #fragment. Passed on to the window that opened the popup (src/google.tsx),
+     over a BroadcastChannel named after the state, since Google's pages may have cut the popup off from it. -->
+<script>
+    (function () {
+        var hash = window.location.hash;
+        var state = new URLSearchParams(hash.replace(/^#/, "")).get("state");
+        history.replaceState(null, "", window.location.pathname); // the token does not stay in the address bar
+        if (state) {
+            var channel = new BroadcastChannel("google-sign-in:" + state);
+            channel.postMessage(hash);
+            channel.close();
+        }
+        window.close();
+    })();
+</script>

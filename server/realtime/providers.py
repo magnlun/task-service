@@ -29,9 +29,10 @@ class Provider:
 @cache
 def providers():
     """All providers by id. Imported when first needed, since each one imports this module."""
+    from .google import Google
     from .microsoft import Microsoft
 
-    return {p.id: p for p in (Microsoft(),)}
+    return {p.id: p for p in (Microsoft(), Google())}
 
 
 def get_provider(provider_id):

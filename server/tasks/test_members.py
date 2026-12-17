@@ -38,9 +38,11 @@ class RegisterTests(Base):
                               {"username": "dan", "password": "a-long-pass-123", "email": "dan@example.com"},
                               content_type="application/json")
         self.assertEqual(ok.status_code, 201)
-        login = self.client.post("/api/login/", {"username": "dan", "password": "a-long-pass-123"},
-                                 content_type="application/json")
-        self.assertEqual(login.status_code, 200)
+        login = lambda: self.client.post("/api/login/", {"username": "dan", "password": "a-long-pass-123"},
+                                         content_type="application/json")
+        self.assertEqual(login().status_code, 403)  # the address is confirmed first (realtime/test_confirmation.py)
+        get_user_model().objects.filter(username="dan").update(email_confirmed=True)
+        self.assertEqual(login().status_code, 200)
 
     def test_rejected(self):
         post = lambda **d: self.client.post("/api/register/", d, content_type="application/json")

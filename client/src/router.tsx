@@ -31,9 +31,11 @@ const taskRoute = createRoute({ getParentRoute: () => groupRoute, path: "tasks/$
 
 const forgotRoute = createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password" });
 const resetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/reset-password/$uid/$token" });
+// The link in the mail that confirms an email address. Root shows it, logged in or not.
+const confirmRoute = createRoute({ getParentRoute: () => rootRoute, path: "/confirm-email/$uid/$token" });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, settingsRoute, loginRoute, registerRoute, forgotRoute, resetRoute, groupRoute.addChildren([taskRoute])]),
+  routeTree: rootRoute.addChildren([indexRoute, settingsRoute, loginRoute, registerRoute, forgotRoute, resetRoute, confirmRoute, groupRoute.addChildren([taskRoute])]),
   defaultNotFoundComponent: () => <Muted>Sidan finns inte.</Muted>,
 
 });

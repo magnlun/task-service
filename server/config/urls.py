@@ -3,7 +3,8 @@ from django.urls import path
 from knox.views import LogoutAllView, LogoutView
 
 from realtime.views import AccountView, LoginView, PasswordView, RegisterView, SettingsView, \
-    PasswordResetRequestView, PasswordResetConfirmView, ExternalEmailView, ExternalLoginView, IdentityView
+    PasswordResetRequestView, PasswordResetConfirmView, ExternalEmailView, ExternalLoginView, IdentityView, \
+    ConfirmEmailView, ConfirmResendView
 from tasks.views import (
     GroupDetail,
     GroupMembers,
@@ -34,6 +35,8 @@ urlpatterns = [
     path("api/groups/<uuid:group_id>/series/<uuid:series_id>/", GroupSeriesDetail.as_view()),
     path("api/password-reset/", PasswordResetRequestView.as_view()),
     path("api/password-reset/confirm/", PasswordResetConfirmView.as_view()),
+    path("api/confirm-email/", ConfirmEmailView.as_view()),
+    path("api/confirm-email/resend/", ConfirmResendView.as_view()),
     path("api/login/external/email/", ExternalEmailView.as_view()),
     path("api/login/<str:provider>/", ExternalLoginView.as_view()),
     path("api/account/identities/<str:provider>/", IdentityView.as_view()),

@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
+from realtime import confirmation
 from realtime.auth import expiry_for, push_expiry
 from realtime.casing import from_wire, to_wire
 from realtime.external import EmailTaken, NeedsEmail, link, unlink, user_for, user_from_pending
@@ -33,7 +34,13 @@ class LoginView(KnoxLoginView):
     def post(self, request, format=None):
         serializer = AuthTokenSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        request.user = serializer.validated_data["user"]  # Knox makes the token for request.user
+        user = serializer.validated_data["user"]
+        if confirmation.needs_confirmation(user):  # said only to someone who knows the password
+            return Response({
+                "code": "email_unconfirmed",
+                "detail": "Bekräfta din e-postadress först. Öppna länken i mejlet vi skickade.",
+            }, status=403)
+        request.user = user  # Knox makes the token for request.user
         return super().post(request, format=format)
 
     def get_token_ttl(self):
@@ -68,7 +75,9 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class RegisterView(APIView):
-    """POST {"username", "password"} -> 201. Log in afterwards. Off if ALLOW_REGISTRATION is False."""
+    """POST {"username", "password", "email"} -> 201 {"username", "needsConfirmation", "email"}.
+    With needsConfirmation, a link is mailed and the account can log in once it is opened. Otherwise log in at once.
+    Off if ALLOW_REGISTRATION is False."""
 
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
@@ -77,10 +86,14 @@ class RegisterView(APIView):
     def post(self, request):
         if not settings.ALLOW_REGISTRATION:
             raise NotFound()
+        confirmation.forget_stale_signups()  # before the checks: an old unconfirmed account gives its name back
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.create_user(**serializer.validated_data)
-        return Response({"username": user.username}, status=201)
+        needed = confirmation.required()
+        user = User.objects.create_user(**serializer.validated_data, email_confirmed=not needed)
+        if needed:
+            confirmation.send_confirmation(user)
+        return Response({"username": user.username, "needsConfirmation": needed, "email": user.email}, status=201)
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -89,10 +102,11 @@ class AccountSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(max_length=254, allow_blank=True)
     has_password = serializers.SerializerMethodField()
     identities = serializers.SerializerMethodField()
+    pending_email = serializers.CharField(read_only=True)
 
     class Meta:
         model = User
-        fields = ["username", "email", "has_password", "identities"]
+        fields = ["username", "email", "pending_email", "has_password", "identities"]
 
     def validate_username(self, value):
         if User.objects.filter(username__iexact=value).exclude(pk=self.instance.pk).exists():
@@ -114,7 +128,10 @@ class AccountSerializer(serializers.ModelSerializer):
 
 
 class AccountView(APIView):
-    """GET or PATCH /api/account/ -> {"username", "email"}. email may be "" (none)."""
+    """GET or PATCH /api/account/ -> {"username", "email", "pendingEmail", ...}. email may be "" (none).
+
+    A new email is not used at once: it is pendingEmail until the link mailed to it is opened (see confirmation.py).
+    Sending the current email again cancels a pending change."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -125,8 +142,11 @@ class AccountView(APIView):
             raise ValidationError("Send a JSON object.")
         serializer = AccountSerializer(request.user, data=from_wire(request.data), partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(to_wire(AccountSerializer(request.user).data))
+        email = serializer.validated_data.pop("email", None)
+        user = serializer.save()
+        if email is not None:
+            confirmation.change_email(user, email)
+        return Response(to_wire(AccountSerializer(user).data))
 
 
 class PasswordThrottle(UserRateThrottle):
@@ -259,7 +279,8 @@ class PasswordResetConfirmView(APIView):
         except DjangoValidationError as error:
             raise ValidationError({"password": list(error.messages)})
         user.set_password(data["password"])
-        user.save(update_fields=["password"])
+        user.email_confirmed = True  # the link was mailed to the address, so it is the user's
+        user.save(update_fields=["password", "email_confirmed"])
         get_token_model().objects.filter(user=user).delete()  # whoever had the old password is out too
         return Response(status=204)
 
@@ -275,6 +296,13 @@ class ExternalSessionView(LoginView):
 
     def get_post_response_data(self, request, token, instance):
         return {**super().get_post_response_data(request, token, instance), "username": request.user.username}
+
+    def sign_in_or_confirm(self, request, user, format=None):
+        """A new account is not signed in: it is mailed a link to confirm its address first."""
+        if confirmation.needs_confirmation(user):
+            confirmation.send_confirmation(user)
+            return Response({"needsConfirmation": True, "email": user.email})
+        return self.sign_in(request, user, format)
 
 
 def _body(request, name):
@@ -293,7 +321,8 @@ def verified_identity(request, provider_id):
 
 
 class ExternalLoginView(ExternalSessionView):
-    """POST /api/login/<provider>/ {"credential"} -> {"token", "expiry", "username"}, or {"needsEmail": true, "pending"}."""
+    """POST /api/login/<provider>/ {"credential"} -> {"token", "expiry", "username"}, {"needsEmail": true, "pending"},
+    or {"needsConfirmation": true, "email"} for an account whose address is not confirmed yet (a link is mailed)."""
 
     def post(self, request, provider, format=None):
         provider, identity = verified_identity(request, provider)
@@ -303,7 +332,7 @@ class ExternalLoginView(ExternalSessionView):
             raise ValidationError(str(error))
         except NeedsEmail as needs:
             return Response({"needsEmail": True, "pending": needs.pending})
-        return self.sign_in(request, user, format)
+        return self.sign_in_or_confirm(request, user, format)
 
 
 class ExternalEmailSerializer(serializers.Serializer):
@@ -323,7 +352,61 @@ class ExternalEmailView(ExternalSessionView):
             raise ValidationError({"email": ["A user with that email already exists."]})
         except SignInError as error:
             raise ValidationError(str(error))
+        return self.sign_in_or_confirm(request, user, format)
+
+
+class ConfirmThrottle(AnonRateThrottle):
+    scope = "confirm"
+
+
+class ConfirmEmailSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=40)
+    token = serializers.CharField(max_length=100)
+
+
+class ConfirmEmailView(ExternalSessionView):
+    """POST /api/confirm-email/ {"uid", "token"}, from the link in the mail.
+
+    A new account: -> {"kind": "signup", "token", "expiry", "username"}. It is confirmed and signed in.
+    A changed address: -> {"kind": "change", "email"}. The new address is now the account's.
+    """
+
+    throttle_classes = [ConfirmThrottle]
+
+    def post(self, request, format=None):
+        serializer = ConfirmEmailSerializer(data=request.data if isinstance(request.data, dict) else {})
+        serializer.is_valid(raise_exception=True)
+        try:
+            user, kind = confirmation.confirm(serializer.validated_data["uid"], serializer.validated_data["token"])
+        except confirmation.ConfirmError as error:
+            raise ValidationError({"detail": [str(error)]})
+        if kind == "change":
+            return Response({"kind": "change", "email": user.email})
         return self.sign_in(request, user, format)
+
+    def get_post_response_data(self, request, token, instance):
+        return {**super().get_post_response_data(request, token, instance), "kind": "signup"}
+
+
+class ConfirmResendThrottle(AnonRateThrottle):
+    scope = "confirm_resend"  # an email is sent
+
+
+class ConfirmResendView(APIView):
+    """POST /api/confirm-email/resend/ {"username", "password"} -> 204. Mails the link again to an account that is not
+    confirmed yet. The password is asked for so that nobody else can make it send mail."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ConfirmResendThrottle]
+
+    def post(self, request):
+        serializer = AuthTokenSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        if confirmation.needs_confirmation(user):
+            confirmation.send_confirmation(user)
+        return Response(status=204)
 
 
 class IdentityView(APIView):

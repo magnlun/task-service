@@ -1,0 +1,14 @@
+Hej {{ username }}!
+{% if change %}
+Du har bett om att få byta e-postadress till {{ email }}. Öppna länken så börjar vi använda den. Tills dess gäller din gamla adress:
+
+{{ link }}
+
+Länken gäller i {{ hours }} timmar och kan bara användas en gång.
+Har du inte bett om detta kan du ignorera mejlet. Adressen på kontot ändras inte.{% else %}
+Välkommen! Öppna länken för att bekräfta din e-postadress, så är ditt konto klart och du loggas in:
+
+{{ link }}
+
+Länken gäller i {{ hours }} timmar och kan bara användas en gång.
+Har du inte skapat något konto kan du ignorera mejlet. Kontot tas bort om det inte bekräftas.{% endif %}

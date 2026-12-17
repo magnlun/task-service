@@ -17,15 +17,17 @@ export default function Root() {
     const navigate = useNavigate();
     const onAuthPath = path === "/login" || path === "/register" || path === "/forgot-password";
     const resetLink = /^\/reset-password\/([^/]+)\/([^/]+)$/.exec(path);
+    const confirmLink = /^\/confirm-email\/([^/]+)\/([^/]+)$/.exec(path); // shown logged in too: a changed address
+    const link = resetLink ?? confirmLink;
     useEffect(() => {
         if (auth.token !== null && onAuthPath) void navigate({ to: "/", replace: true });
     }, [auth.token, onAuthPath, navigate]);
 
-    if (auth.token === null || resetLink) {
+    if (auth.token === null || link) {
         return (
             <AuthPage
-                view={ resetLink ? "reset" : path === "/register" ? "register" : path === "/forgot-password" ? "forgot" : "login" }
-                reset={ resetLink ? { uid: resetLink[1], token: resetLink[2] } : undefined }
+                view={ resetLink ? "reset" : confirmLink ? "confirm" : path === "/register" ? "register" : path === "/forgot-password" ? "forgot" : "login" }
+                link={ link ? { uid: link[1], token: link[2] } : undefined }
                 busy={ auth.busy }
                 error={ auth.error }
                 onLogin={ auth.login }
@@ -35,6 +37,11 @@ export default function Root() {
                 externalNeedsEmail={auth.pendingExternal}
                 onExternalEmail={auth.completeExternal}
                 onExternalCancel={auth.cancelExternal}
+                awaiting={ auth.awaiting }
+                onResendConfirmation={ auth.resendConfirmation }
+                onStopAwaiting={ auth.stopAwaiting }
+                loggedIn={ auth.token !== null }
+                onSignedIn={ auth.signedIn }
             />
         );
     }

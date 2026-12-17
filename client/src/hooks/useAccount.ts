@@ -15,12 +15,13 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
         return () => { cancelled = true; };
     }, [token]);
 
-    /** Throws if the server says no */
-    async function saveProfile(changes: Partial<Account>) {
+    /** Throws if the server says no. A new email comes back as pendingEmail until it is confirmed. */
+    async function saveProfile(changes: Partial<Account>): Promise<Account> {
         const before = account;
         const saved = await api<Account>("/api/account/", { token, method: "PATCH", body: changes });
         setAccount(saved);
         if (before && saved.username !== before.username) onRenamed(saved.username);
+        return saved;
     }
 
     async function changePassword(currentPassword: string, newPassword: string) {
