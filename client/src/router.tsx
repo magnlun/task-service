@@ -1,9 +1,9 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
-import GroupPage from "./components/GroupPage";
-import Muted from "./components/Muted";
-import NoGroupSelected from "./components/NoGroupSelected";
-import Root from "./components/Root";
-import SettingsPage from "./components/SettingsPage";
+import GroupPage from "./pages/GroupPage";
+import Muted from "./ui/Muted";
+import NoGroupSelected from "./pages/NoGroupSelected";
+import Root from "./pages/Root";
+import SettingsPage from "./pages/SettingsPage";
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -19,10 +19,9 @@ const groupRoute = createRoute({
   path: "/groups/$groupId",
   component: GroupPage,
   // ?month=2026-12: which month of tasks is shown (this month if missing or malformed)
-  // ?view=flow: the flow view instead of the month view
-  validateSearch: (search: Record<string, unknown>): { month?: string; view?: "flow" } => ({
+  // (Month or flow view is the user's setting, not part of the address.)
+  validateSearch: (search: Record<string, unknown>): { month?: string } => ({
     ...(typeof search.month === "string" && /^\d{4}-\d{2}$/.test(search.month) ? { month: search.month } : {}),
-    ...(search.view === "flow" ? { view: "flow" as const } : {}),
   }),
 });
 

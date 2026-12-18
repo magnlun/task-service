@@ -53,61 +53,65 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     };
   }, [token, groupId, range.flow, range.flow ? 0 : range.offset, refreshKey, reloads]);
 
-  async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: string | null): Promise<TaskData | null> {
-    try {
-      const saved = await api<{ task: TaskData }>(`/api/groups/${groupId}/tasks/${task.id}/repeat/`, {
-        token,
-        method: "POST",
-        body: { ...every, endsAt },
-      });
-      replace(task.id, () => saved.task); // so it stays open and in place while the list is fetched again
-      setError("");
-      setReloads((n) => n + 1); // the next occurrences
-      return saved.task;
-    } catch (err) {
-      setError(errorText(err));
-      return null;
-    }
-  }
+  const reload = () => setReloads((n) => n + 1);
+  const taskUrl = (task: TaskData) => `/api/groups/${groupId}/tasks/${task.id}/`;
+  // seriesId and occurrenceAt identify an occurrence of a recurring task
+  const slot = (task: TaskData) => ({ seriesId: task.seriesId, occurrenceAt: task.occurrenceAt });
 
   const replace = (id: string, change: (task: TaskData) => TaskData) =>
     setTasks((list) => list?.map((t) => (t.id === id ? change(t) : t)) ?? null);
 
-  /** The change shows at once; it is undone if the server says no. Resolves to true if it was saved. */
-  async function update(task: TaskData, changes: TaskChanges): Promise<boolean> {
-    replace(task.id, (t) => ({ ...t, ...changes }));
+  /**
+   * Sends a request. If it succeeds the error is cleared and done() gets the answer; if not, undo() takes back
+   * what was shown before the answer came, and the error is shown. Resolves to true if it succeeded.
+   */
+  async function send<T>(request: () => Promise<T>, done: (answer: T) => void, undo?: () => void): Promise<boolean> {
     try {
-      const saved = await api<TaskData>(`/api/groups/${groupId}/tasks/${task.id}/`, {
-        token,
-        method: "PATCH",
-        // seriesId and occurrenceAt identify an occurrence of a recurring task
-        body: { ...changes, seriesId: task.seriesId, occurrenceAt: task.occurrenceAt },
-      });
-      replace(task.id, () => saved);
+      done(await request());
       setError("");
-      // A new date can move the task to another place in the list, or another month
-      if (changes.dueDate !== undefined) setReloads((n) => n + 1);
       return true;
     } catch (err) {
-      replace(task.id, () => task);
+      undo?.();
       setError(errorText(err));
       return false;
     }
   }
 
-  async function setSeriesEnd(task: TaskData, endsAt: string | null): Promise<boolean> {
+  async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: string | null): Promise<TaskData | null> {
+    let first: TaskData | null = null;
+    await send(
+      () => api<{ task: TaskData }>(`${taskUrl(task)}repeat/`, { token, method: "POST", body: { ...every, endsAt } }),
+      (saved) => {
+        first = saved.task;
+        replace(task.id, () => saved.task); // so it stays open and in place while the list is fetched again
+        reload(); // the next occurrences
+      },
+    );
+    return first;
+  }
+
+  /** The change shows at once; it is undone if the server says no. Resolves to true if it was saved. */
+  function update(task: TaskData, changes: TaskChanges): Promise<boolean> {
+    replace(task.id, (t) => ({ ...t, ...changes }));
+    return send(
+      () => api<TaskData>(taskUrl(task), { token, method: "PATCH", body: { ...changes, ...slot(task) } }),
+      (saved) => {
+        replace(task.id, () => saved);
+        // A new date can move the task to another place in the list, or another month
+        if (changes.dueDate !== undefined) reload();
+      },
+      () => replace(task.id, () => task),
+    );
+  }
+
+  function setSeriesEnd(task: TaskData, endsAt: string | null): Promise<boolean> {
     const before = tasks;
     setTasks((list) => list?.map((t) => (t.seriesId === task.seriesId ? { ...t, seriesEndsAt: endsAt } : t)) ?? null);
-    try {
-      await api(`/api/groups/${groupId}/series/${task.seriesId}/`, { token, method: "PATCH", body: { endsAt } });
-      setError("");
-      setReloads((n) => n + 1); // the occurrences after the end are gone
-      return true;
-    } catch (err) {
-      setTasks(before);
-      setError(errorText(err));
-      return false;
-    }
+    return send(
+      () => api(`/api/groups/${groupId}/series/${task.seriesId}/`, { token, method: "PATCH", body: { endsAt } }),
+      reload, // the occurrences after the end are gone
+      () => setTasks(before),
+    );
   }
 
   /**
@@ -115,92 +119,70 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
    * answered, since the series can change a lot. The task can get a new id: resolves to the saved task, or null if the server said no.
    */
   async function updateSeries(task: TaskData, changes: TaskChanges, scope: Scope): Promise<TaskData | null> {
-    try {
-      const saved = await api<TaskData>(`/api/groups/${groupId}/tasks/${task.id}/`, {
-        token,
-        method: "PATCH",
-        body: { ...changes, scope, seriesId: task.seriesId, occurrenceAt: task.occurrenceAt },
-      });
-      replace(task.id, () => saved); // stays open while the list is fetched again
-      setError("");
-      setReloads((n) => n + 1);
-      return saved;
-    } catch (err) {
-      setError(errorText(err));
-      return null;
-    }
+    let result: TaskData | null = null;
+    await send(
+      () => api<TaskData>(taskUrl(task), { token, method: "PATCH", body: { ...changes, scope, ...slot(task) } }),
+      (saved) => {
+        result = saved;
+        replace(task.id, () => saved); // stays open while the list is fetched again
+        reload();
+      },
+    );
+    return result;
   }
 
   /** Delete a task. For a task in a series, scope says how far it reaches. Resolves to true if it was deleted. */
-  async function remove(task: TaskData, scope?: Scope): Promise<boolean> {
+  function remove(task: TaskData, scope?: Scope): Promise<boolean> {
     const query = new URLSearchParams();
     if (task.seriesId && task.occurrenceAt) {
       query.set("seriesId", task.seriesId);
       query.set("occurrenceAt", task.occurrenceAt);
       query.set("scope", scope ?? "this");
     }
-    try {
-      await api(`/api/groups/${groupId}/tasks/${task.id}/?${query}`, { token, method: "DELETE" });
-      setTasks((list) => list?.filter((t) => t.id !== task.id) ?? null);
-      setError("");
-      setReloads((n) => n + 1); // the later occurrences may be gone too
-      return true;
-    } catch (err) {
-      setError(errorText(err));
-      return false;
-    }
+    return send(
+      () => api(`${taskUrl(task)}?${query}`, { token, method: "DELETE" }),
+      () => {
+        setTasks((list) => list?.filter((t) => t.id !== task.id) ?? null);
+        reload(); // the later occurrences may be gone too
+      },
+    );
   }
 
-  const subtasksUrl = (task: TaskData) => `/api/groups/${groupId}/tasks/${task.id}/subtasks/`;
+  const toggleDone = (task: TaskData) => update(task, { status: task.status === "done" ? "todo" : "done" });
 
   /** Add a subtask last. Waits for the server, which gives it its id. Resolves to true if it was saved. */
-  async function addSubtask(task: TaskData, title: string): Promise<boolean> {
-    try {
-      const saved = await api<TaskData>(subtasksUrl(task), {
-        token,
-        method: "POST",
-        // An occurrence of a recurring task is stored by this, and keeps its id
-        body: { title, seriesId: task.seriesId, occurrenceAt: task.occurrenceAt },
-      });
-      replace(task.id, () => saved);
-      setError("");
-      return true;
-    } catch (err) {
-      setError(errorText(err));
-      return false;
-    }
+  const addSubtask = (task: TaskData, title: string) =>
+    send(
+      // An occurrence of a recurring task is stored by this, and keeps its id
+      () => api<TaskData>(`${taskUrl(task)}subtasks/`, { token, method: "POST", body: { title, ...slot(task) } }),
+      (saved) => replace(task.id, () => saved),
+    );
+
+  /** Shows the subtasks at once, like update(), and sends the request. Undone if the server says no. */
+  function changeSubtasks(task: TaskData, shown: SubtaskData[], request: () => Promise<TaskData>) {
+    replace(task.id, (t) => ({ ...t, subtasks: shown }));
+    return send(
+      request,
+      (saved) => replace(task.id, () => saved),
+      () => replace(task.id, (t) => ({ ...t, subtasks: task.subtasks })),
+    );
   }
 
-  /** Optimistic, like update(): undone if the server says no */
-  async function changeSubtasks(task: TaskData, shown: SubtaskData[], request: () => Promise<TaskData>) {
-    replace(task.id, (t) => ({ ...t, subtasks: shown }));
-    try {
-      const saved = await request();
-      replace(task.id, () => saved);
-      setError("");
-      return true;
-    } catch (err) {
-      replace(task.id, (t) => ({ ...t, subtasks: task.subtasks }));
-      setError(errorText(err));
-      return false;
-    }
-  }
+  const subtaskUrl = (task: TaskData, subtask: SubtaskData) => `${taskUrl(task)}subtasks/${subtask.id}/`;
 
   const updateSubtask = (task: TaskData, subtask: SubtaskData, changes: SubtaskChanges) =>
     changeSubtasks(
       task,
       task.subtasks.map((s) => (s.id === subtask.id ? { ...s, ...changes } : s)),
-      () => api<TaskData>(`${subtasksUrl(task)}${subtask.id}/`, { token, method: "PATCH", body: changes }),
+      () => api<TaskData>(subtaskUrl(task, subtask), { token, method: "PATCH", body: changes }),
     );
 
   const removeSubtask = (task: TaskData, subtask: SubtaskData) =>
     changeSubtasks(
       task,
       task.subtasks.filter((s) => s.id !== subtask.id),
-      () => api<TaskData>(`${subtasksUrl(task)}${subtask.id}/`, { token, method: "DELETE" }),
+      () => api<TaskData>(subtaskUrl(task, subtask), { token, method: "DELETE" }),
     );
-
-  const toggleDone = (task: TaskData) => update(task, { status: task.status === "done" ? "todo" : "done" });
 
   return {
     tasks, error, toggleDone, update, updateSeries, remove, makeRecurring, setSeriesEnd,

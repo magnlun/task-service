@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from realtime.casing import from_wire, to_wire
 from realtime.push import send_to_user
 
-from . import services
+from . import services, subtasks
 from .actor import ActorMixin
 from .events import serialize_series, serialize_task
 from .models import Task, TaskGroup, TaskSeries
@@ -29,6 +29,10 @@ REPEAT_RULES = {
     "monthly": "FREQ=MONTHLY",
     "yearly": "FREQ=YEARLY",
 }
+
+
+# For a request whose seriesId and occurrenceAt do not make sense. services.NotFound needs no catching: it is a 404.
+BAD_SLOT = "seriesId and occurrenceAt must be a series ID and an ISO 8601 time"
 
 
 class Conflict(APIException):
@@ -52,6 +56,24 @@ def json_object(request):
     if not isinstance(request.data, dict):
         raise ValidationError("Expected a JSON object")
     return from_wire(dict(request.data.items()))
+
+
+def parse_title(data):
+    """The title of a task or subtask, trimmed."""
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+        raise ValidationError({"title": ["Enter a title of at most 200 characters."]})
+    return title.strip()
+
+
+def parse_assignee_id(group, username):
+    """The id of the member with this username, or None for null (nobody). Anything else is refused."""
+    if username is None:
+        return None
+    member = group.members.filter(username=username).first() if isinstance(username, str) else None
+    if member is None:
+        raise ValidationError({"assignee": ["Must be a member of the group."]})
+    return member.pk
 
 
 class TaskGroupSerializer(serializers.ModelSerializer):
@@ -162,14 +184,7 @@ class GroupTaskDetail(ActorMixin, APIView):
                 raise ValidationError({"status": [f"Use one of: {', '.join(Task.Status.values)}."]})
             changes["status"] = data["status"]
         if "assignee" in data:
-            username = data["assignee"]
-            if username is None:
-                changes["assignee_id"] = None
-            else:
-                member = group.members.filter(username=username).first() if isinstance(username, str) else None
-                if member is None:
-                    raise ValidationError({"assignee": ["Must be a member of the group."]})
-                changes["assignee_id"] = member.pk
+            changes["assignee_id"] = parse_assignee_id(group, data["assignee"])
         if "due_date" in data:
             if data["due_date"] is None:
                 if data.get("series_id"):
@@ -189,14 +204,12 @@ class GroupTaskDetail(ActorMixin, APIView):
             task = services.update_occurrence(
                 group, task_id, changes, data.get("series_id"), data.get("occurrence_at"), scope
             ) if data.get("series_id") else services.update_group_task(group, task_id, changes)
-        except services.NotFound:
-            raise NotFound()
         except services.NeedsScope as error:
             raise ValidationError({"scope": [str(error)]})
         except services.EndsBeforeStart:
             raise ValidationError({"dueDate": ["The series would end before it starts."]})
         except (TypeError, ValueError, AttributeError, OverflowError):
-            raise ValidationError("seriesId and occurrenceAt must be a series ID and an ISO 8601 time")
+            raise ValidationError(BAD_SLOT)
         return Response(to_wire(serialize_task(task)))
 
     def delete(self, request, group_id, task_id):
@@ -206,12 +219,10 @@ class GroupTaskDetail(ActorMixin, APIView):
             services.delete_task(
                 group, task_id, query.get("seriesId"), query.get("occurrenceAt"), query.get("scope")
             )
-        except services.NotFound:
-            raise NotFound()
         except services.NeedsScope as error:
             raise ValidationError({"scope": [str(error)]})
         except (TypeError, ValueError, AttributeError, OverflowError):
-            raise ValidationError("seriesId and occurrenceAt must be a series ID and an ISO 8601 time")
+            raise ValidationError(BAD_SLOT)
         return Response(status=204)
 
 
@@ -237,8 +248,6 @@ class GroupTaskList(ActorMixin, APIView):
             end = services.parse_time(params["end"]) if "end" in params else start + timedelta(days=30)
             overdue = params.get("overdue") in ("1", "true")
             tasks = services.list_tasks(request.user, start, end, str(group_id), include_overdue=overdue)
-        except services.NotFound:
-            raise NotFound()
         except ValueError:
             raise ValidationError("start and end must be ISO 8601 with time zone, at most 366 days apart")
         return Response(to_wire({"start": start.isoformat(), "end": end.isoformat(), "tasks": tasks}))
@@ -247,10 +256,7 @@ class GroupTaskList(ActorMixin, APIView):
         group = member_group(request.user, group_id)
         data = json_object(request)
 
-        title = data.get("title")
-        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
-            raise ValidationError({"title": ["Enter a title of at most 200 characters."]})
-        title = title.strip()
+        title = parse_title(data)
 
         repeat = data.get("repeat") or "none"
         if repeat != "none" and repeat not in REPEAT_RULES:
@@ -315,8 +321,6 @@ class GroupSeriesDetail(ActorMixin, APIView):
             raise ValidationError({"endsAt": ["Send endsAt, a time or null."]})
         try:
             series = services.set_series_end(group, series_id, parse_end(data))
-        except services.NotFound:
-            raise NotFound()
         except services.EndsBeforeStart:
             raise ValidationError({"endsAt": ["The end can not be before the first date."]})
         return Response(to_wire(serialize_series(series)))
@@ -342,20 +346,11 @@ class GroupTaskRepeat(ActorMixin, APIView):
         ends_at = parse_end(data)
         try:
             series, first = services.make_recurring(group, task_id, rrule, ends_at)
-        except services.NotFound:
-            raise NotFound()
         except services.NeedsDate:
             raise ValidationError({"dueDate": ["A recurring task needs a first date."]})
         except services.EndsBeforeStart:
             raise ValidationError({"endsAt": ["The end can not be before the first date."]})
         return Response(to_wire({"task": serialize_task(first), "series": serialize_series(series)}), status=201)
-
-
-def subtask_title(data):
-    title = data.get("title")
-    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
-        raise ValidationError({"title": ["Enter a title of at most 200 characters."]})
-    return title.strip()
 
 
 class GroupSubtaskList(ActorMixin, APIView):
@@ -370,15 +365,13 @@ class GroupSubtaskList(ActorMixin, APIView):
     def post(self, request, group_id, task_id):
         group = member_group(request.user, group_id)
         data = json_object(request)
-        title = subtask_title(data)
+        title = parse_title(data)
         try:
-            task = services.add_subtask(group, task_id, title, data.get("series_id"), data.get("occurrence_at"))
-        except services.NotFound:
-            raise NotFound()
-        except services.TooManySubtasks as error:
+            task = subtasks.add_subtask(group, task_id, title, data.get("series_id"), data.get("occurrence_at"))
+        except subtasks.TooManySubtasks as error:
             raise ValidationError({"title": [str(error)]})
         except (TypeError, ValueError, AttributeError, OverflowError):
-            raise ValidationError("seriesId and occurrenceAt must be a series ID and an ISO 8601 time")
+            raise ValidationError(BAD_SLOT)
         return Response(to_wire(serialize_task(task)), status=201)
 
 
@@ -395,32 +388,19 @@ class GroupSubtaskDetail(ActorMixin, APIView):
         data = json_object(request)
         changes = {}
         if "title" in data:
-            changes["title"] = subtask_title(data)
+            changes["title"] = parse_title(data)
         if "done" in data:
             if not isinstance(data["done"], bool):
                 raise ValidationError({"done": ["Use true or false."]})
             changes["done"] = data["done"]
         if "assignee" in data:
-            username = data["assignee"]
-            if username is None:
-                changes["assignee_id"] = None
-            else:
-                member = group.members.filter(username=username).first() if isinstance(username, str) else None
-                if member is None:
-                    raise ValidationError({"assignee": ["Must be a member of the group."]})
-                changes["assignee_id"] = member.pk
+            changes["assignee_id"] = parse_assignee_id(group, data["assignee"])
         if not changes:
             raise ValidationError("Send at least one of title, done and assignee.")
-        try:
-            task = services.update_subtask(group, task_id, subtask_id, changes)
-        except services.NotFound:
-            raise NotFound()
+        task = subtasks.update_subtask(group, task_id, subtask_id, changes)
         return Response(to_wire(serialize_task(task)))
 
     def delete(self, request, group_id, task_id, subtask_id):
         group = member_group(request.user, group_id)
-        try:
-            task = services.delete_subtask(group, task_id, subtask_id)
-        except services.NotFound:
-            raise NotFound()
+        task = subtasks.delete_subtask(group, task_id, subtask_id)
         return Response(to_wire(serialize_task(task)))

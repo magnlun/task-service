@@ -58,8 +58,8 @@ class OneOffSubtaskTests(Base):
         self.assertEqual(self.call("patch", f"{self.url_subtasks}{sub_id}/", self.cleo, {"done": True}).status_code, 404)
         # The subtask through another task, or another group's task, is not found
         other = Task.objects.create(title="Annat", group=self.group)
-        self.assertEqual(
-            self.call("delete", f"{self.url}tasks/{other.pk}/subtasks/{sub_id}/", self.anna).status_code, 404)
+        res = self.call("delete", f"{self.url}tasks/{other.pk}/subtasks/{sub_id}/", self.anna)
+        self.assertEqual((res.status_code, res.json()), (404, {"detail": "Not found."}))  # services.NotFound
         elsewhere = TaskGroup.objects.create(name="Work")
         elsewhere.members.add(self.cleo)
         foreign = Task.objects.create(title="Jobb", group=elsewhere)

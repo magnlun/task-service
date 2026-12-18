@@ -75,21 +75,21 @@ def group_deleted(sender, instance, **kwargs):
 
 
 def unassign_non_members(group):
-    """Nobody can be responsible for a task in a group they do not belong to."""
-    outsiders = Task.objects.filter(Q(group=group) | Q(series__group=group), assignee__isnull=False)
-    for task in outsiders.exclude(assignee__in=group.members.all()):
+    """Nobody can be responsible for a task, series or subtask in a group they do not belong to."""
+    members = group.members.all()
+    for task in Task.objects.filter(Q(group=group) | Q(series__group=group), assignee__isnull=False).exclude(
+        assignee__in=members
+    ):
         task.assignee = None
         task.save()
-    for series in group.series.filter(default_assignee__isnull=False).exclude(
-        default_assignee__in=group.members.all()
-    ):
+    for series in group.series.filter(default_assignee__isnull=False).exclude(default_assignee__in=members):
         series.default_assignee = None
         series.save()
     subtasks = Subtask.objects.filter(
         Q(task__group=group) | Q(task__series__group=group), assignee__isnull=False
-    ).exclude(assignee__in=group.members.all())
+    ).exclude(assignee__in=members)
     for task in Task.objects.filter(pk__in=subtasks.values("task_id")):
-        task.subtasks.exclude(assignee__in=group.members.all()).update(assignee=None)
+        task.subtasks.exclude(assignee__in=members).update(assignee=None)
         task.save(update_fields=["updated_at"])  # tells the group
 
 
