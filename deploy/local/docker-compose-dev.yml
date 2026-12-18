@@ -1,0 +1,38 @@
+# Live reload: changes in client/src and server/ show up without rebuilding.
+# Run from this folder, on top of the local setup:
+#   docker compose -f docker-compose-local.yml -f docker-compose-dev.yml up --build
+# Still http://localhost. Rebuild (--build) after changing package.json or requirements.txt.
+services:
+  # Django's runserver restarts itself when a Python file changes
+  server:
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ../../server:/app
+
+  # The Vite dev server: saving a file updates the open page
+  vite:
+    build:
+      context: ../../client
+      target: dev
+    restart: unless-stopped
+    environment:
+      VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    volumes:
+      # Only the source: node_modules stays the one in the image, built for Linux.
+      # A change in index.html or vite.config.ts needs a restart of this service.
+      - ../../client/src:/app/src
+      - ../../client/public:/app/public
+      - ../../client/index.html:/app/index.html
+      - ../../client/vite.config.ts:/app/vite.config.ts
+    expose:
+      - "5173"
+
+  # Plain Caddy in front, as in production, but proxying the page to Vite instead of serving the built files
+  web:
+    build: !reset null
+    image: caddy:2-alpine
+    depends_on:
+      - vite
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro

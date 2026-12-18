@@ -1,7 +1,13 @@
-FROM node:22-alpine AS build
+FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+
+# Local development only (deploy/local/docker-compose-dev.yml): the Vite dev server, with the source mounted
+FROM deps AS dev
+CMD ["npx", "vite", "--host", "0.0.0.0"]
+
+FROM deps AS build
 COPY . .
 # Vite reads this at build time. Empty = no Microsoft button.
 ARG VITE_MICROSOFT_CLIENT_ID=

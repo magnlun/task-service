@@ -1,0 +1,12 @@
+# For docker-compose-dev.yml: like ../Caddyfile, but the page comes from the Vite dev server (with hot reload)
+{$DOMAIN} {
+	handle /api/* {
+		reverse_proxy server:8000
+	}
+	handle /ws/* {
+		reverse_proxy server:8000
+	}
+	handle {
+		reverse_proxy vite:5173
+	}
+}
