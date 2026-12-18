@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Task, TaskGroup, TaskSeries
+from .models import Subtask, Task, TaskGroup, TaskSeries
 
 
 @admin.register(TaskGroup)
@@ -9,8 +9,15 @@ class TaskGroupAdmin(admin.ModelAdmin):
     filter_horizontal = ("members",)
 
 
+class SubtaskInline(admin.TabularInline):
+    model = Subtask
+    extra = 0
+    fields = ("title", "done", "assignee", "position")
+
+
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
+    inlines = [SubtaskInline]
     list_display = ("title", "status", "assignee", "due_date", "group", "series", "is_cancelled", "id")
     list_filter = ("status", "is_cancelled", "series")
 

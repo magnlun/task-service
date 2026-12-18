@@ -19,7 +19,20 @@ def serialize_task(task):
         "assignee": task.assignee.username if task.assignee_id else None,
         "rrule": task.series.rrule if task.series_id else None,
         "series_ends_at": task.series.ends_at.isoformat() if task.series_id and task.series.ends_at else None,
+        "subtasks": serialize_subtasks(task),
     }
+
+
+def serialize_subtasks(task):
+    # A calculated occurrence is not stored, so it has none. all() uses a prefetch if there is one.
+    if task._state.adding:
+        return []
+    prefetched = "subtasks" in getattr(task, "_prefetched_objects_cache", {})
+    subtasks = task.subtasks.all() if prefetched else task.subtasks.select_related("assignee")
+    return [{
+        "id": str(s.pk), "title": s.title, "done": s.done,
+        "assignee": s.assignee.username if s.assignee_id else None,
+    } for s in subtasks]
 
 
 def publish_task(task):

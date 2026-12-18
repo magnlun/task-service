@@ -5,7 +5,7 @@ from django.dispatch import receiver
 
 from .actor import current_actor
 from .events import publish_task, publish_to_group, serialize_series, serialize_task
-from .models import Task, TaskGroup, TaskSeries
+from .models import Subtask, Task, TaskGroup, TaskSeries
 
 
 def notify(group_id, event, data):
@@ -85,6 +85,12 @@ def unassign_non_members(group):
     ):
         series.default_assignee = None
         series.save()
+    subtasks = Subtask.objects.filter(
+        Q(task__group=group) | Q(task__series__group=group), assignee__isnull=False
+    ).exclude(assignee__in=group.members.all())
+    for task in Task.objects.filter(pk__in=subtasks.values("task_id")):
+        task.subtasks.exclude(assignee__in=group.members.all()).update(assignee=None)
+        task.save(update_fields=["updated_at"])  # tells the group
 
 
 @receiver(m2m_changed, sender=TaskGroup.members.through)

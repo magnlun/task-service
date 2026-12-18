@@ -14,6 +14,8 @@ from tasks.views import (
     TaskGroupList,
     GroupTaskRepeat,
     GroupSeriesDetail,
+    GroupSubtaskDetail,
+    GroupSubtaskList,
 )
 
 urlpatterns = [
@@ -33,6 +35,8 @@ urlpatterns = [
     path("api/account/password/", PasswordView.as_view()),
     path("api/groups/<uuid:group_id>/tasks/<uuid:task_id>/repeat/", GroupTaskRepeat.as_view()),
     path("api/groups/<uuid:group_id>/series/<uuid:series_id>/", GroupSeriesDetail.as_view()),
+    path("api/groups/<uuid:group_id>/tasks/<uuid:task_id>/subtasks/", GroupSubtaskList.as_view()),
+    path("api/groups/<uuid:group_id>/tasks/<uuid:task_id>/subtasks/<uuid:subtask_id>/", GroupSubtaskDetail.as_view()),
     path("api/password-reset/", PasswordResetRequestView.as_view()),
     path("api/password-reset/confirm/", PasswordResetConfirmView.as_view()),
     path("api/confirm-email/", ConfirmEmailView.as_view()),

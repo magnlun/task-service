@@ -1,5 +1,6 @@
 import {classNames} from "../classNames";
 import {formatDue, isOverdue} from "../dates";
+import {ListBulletIcon} from "@heroicons/react/24/outline";
 import type {TaskData} from "../types";
 import AssigneeLabel from "./AssigneeLabel";
 import RepeatBadge from "./RepeatBadge";
@@ -49,6 +50,13 @@ export default function TaskRow({ task, selected, onToggle, onOpen }: Props) {
                 >
           { task.title }
         </span>
+                { task.subtasks.length > 0 && (
+                    <span title="Deluppgifter klara" className="flex items-center gap-x-1 text-xs text-gray-500 dark:text-gray-400">
+                        <ListBulletIcon aria-hidden="true" className="size-4"/>
+                        <span className="sr-only">Deluppgifter klara: </span>
+                        { task.subtasks.filter((s) => s.done).length }/{ task.subtasks.length }
+                    </span>
+                ) }
                 <AssigneeLabel name={ task.assignee }/>
                 { task.seriesId && <RepeatBadge/> }
             </button>

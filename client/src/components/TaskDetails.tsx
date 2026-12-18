@@ -1,5 +1,5 @@
 import {describeRule} from "../recurrence";
-import type {RepeatInterval, TaskData} from "../types";
+import type {RepeatInterval, SubtaskData, TaskData} from "../types";
 import DateTimePicker from "./DateTimePicker";
 import DetailRow from "./DetailRow";
 import Muted from "./Muted";
@@ -9,6 +9,8 @@ import MakeRecurring from "./MakeRecurring";
 import DatePicker from "./DatePicker";
 import {dateInputValue, endOfDay} from "../dates";
 import Button from "./Button";
+import Subtasks from "./Subtasks";
+import type {SubtaskChanges} from "../hooks/useGroupTasks";
 
 interface Props {
     task: TaskData;
@@ -24,6 +26,10 @@ interface Props {
     /** Set when the recurring task ends (ISO 8601), or null for never */
     onSeriesEnd: (endsAt: string | null) => void;
     onDelete: () => void;
+    /** Resolves to true if it was saved */
+    onAddSubtask: (title: string) => Promise<boolean>;
+    onChangeSubtask: (subtask: SubtaskData, changes: SubtaskChanges) => void;
+    onDeleteSubtask: (subtask: SubtaskData) => void;
 }
 
 const NOBODY = { value: "", label: "Ingen ansvarig" };
@@ -38,7 +44,10 @@ export default function TaskDetails({
                                         onDueChange,
                                         onMakeRecurring,
                                         onSeriesEnd,
-                                        onDelete
+                                        onDelete,
+                                        onAddSubtask,
+                                        onChangeSubtask,
+                                        onDeleteSubtask,
                                     }: Props) {
     // Normally the assignee is a member. Keep them in the list anyway, so the select never shows the wrong person.
     const names = new Set(members ?? []);
@@ -52,6 +61,18 @@ export default function TaskDetails({
           <Checkbox checked={ task.status === "done" } title={ task.title } onChange={ onToggle }/>
             { task.status === "done" ? "Klar" : "Inte klar" }
         </span>
+            </DetailRow>
+            <DetailRow label="Deluppgifter">
+                <Subtasks
+                    key={ task.id }
+                    subtasks={ task.subtasks }
+                    members={ members }
+                    onAdd={ onAddSubtask }
+                    onToggle={ (subtask) => onChangeSubtask(subtask, { done: !subtask.done }) }
+                    onRename={ (subtask, title) => onChangeSubtask(subtask, { title }) }
+                    onAssign={ (subtask, assignee) => onChangeSubtask(subtask, { assignee }) }
+                    onDelete={ onDeleteSubtask }
+                />
             </DetailRow>
             <DetailRow label="Ansvarig">
                 <Select

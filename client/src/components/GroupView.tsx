@@ -175,6 +175,9 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                         onMakeRecurring={ (every, endsAt) => makeRecurring(selected, every, endsAt) }
                         onDelete={ () => (selected.seriesId ? setPendingDelete(selected) : void deleteTask(selected)) }
                         onSeriesEnd={ (endsAt) => void list.setSeriesEnd(selected, endsAt) }
+                        onAddSubtask={ (title) => list.addSubtask(selected, title) }
+                        onChangeSubtask={ (subtask, changes) => void list.updateSubtask(selected, subtask, changes) }
+                        onDeleteSubtask={ (subtask) => void list.removeSubtask(selected, subtask) }
                     />
                 ) }
             </DetailPanel>

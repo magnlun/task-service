@@ -37,6 +37,16 @@ export interface TaskData {
     /** The recurrence rule of the series, if the task belongs to one */
     rrule: string | null;
     seriesEndsAt: string | null;
+    /** The steps of this task, in order. A calculated occurrence of a series has none until one is added. */
+    subtasks: SubtaskData[];
+}
+
+export interface SubtaskData {
+    id: string;
+    title: string;
+    done: boolean;
+    /** Who does it: a member's username, or null */
+    assignee: string | null;
 }
 
 export interface SeriesData {

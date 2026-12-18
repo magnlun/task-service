@@ -149,6 +149,29 @@ class Task(models.Model):
         return self.title
 
 
+class Subtask(models.Model):
+    """A step of a task, ticked off by itself. An occurrence of a series is stored when it gets its first one."""
+
+    MAX_PER_TASK = 100
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="subtasks")
+    title = models.CharField(max_length=200)
+    done = models.BooleanField(default=False)
+    # Who does this step. A member of the task's group. The task then shows up in their own list too.
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_subtasks"
+    )
+    position = models.PositiveIntegerField(default=0)  # the order in the task, lowest first
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "created_at"]
+
+    def __str__(self):
+        return self.title
+
+
 class ExternalIdentity(models.Model):
     """A sign-in with another service (Microsoft, Google, ...) that signs in as this user."""
 

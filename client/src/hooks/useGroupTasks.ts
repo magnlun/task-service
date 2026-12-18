@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { monthRange, startOfToday } from "../dates";
-import type {GroupTasksResponse, RepeatInterval, Scope, TaskData} from "../types";
+import type {GroupTasksResponse, RepeatInterval, Scope, SubtaskData, TaskData} from "../types";
 
 /** What can be changed in a task. assignee is a username, null for nobody; dueDate is ISO 8601, null for none. */
 export interface TaskChanges {
@@ -9,6 +9,9 @@ export interface TaskChanges {
   assignee?: string | null;
   dueDate?: string | null;
 }
+
+/** What can be changed in a subtask. assignee is a username, null for nobody. */
+export type SubtaskChanges = Partial<Pick<SubtaskData, "title" | "done" | "assignee">>;
 
 /** How far ahead the flow view looks */
 export const FLOW_MONTHS = 3;
@@ -148,7 +151,59 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     }
   }
 
+  const subtasksUrl = (task: TaskData) => `/api/groups/${groupId}/tasks/${task.id}/subtasks/`;
+
+  /** Add a subtask last. Waits for the server, which gives it its id. Resolves to true if it was saved. */
+  async function addSubtask(task: TaskData, title: string): Promise<boolean> {
+    try {
+      const saved = await api<TaskData>(subtasksUrl(task), {
+        token,
+        method: "POST",
+        // An occurrence of a recurring task is stored by this, and keeps its id
+        body: { title, seriesId: task.seriesId, occurrenceAt: task.occurrenceAt },
+      });
+      replace(task.id, () => saved);
+      setError("");
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  }
+
+  /** Optimistic, like update(): undone if the server says no */
+  async function changeSubtasks(task: TaskData, shown: SubtaskData[], request: () => Promise<TaskData>) {
+    replace(task.id, (t) => ({ ...t, subtasks: shown }));
+    try {
+      const saved = await request();
+      replace(task.id, () => saved);
+      setError("");
+      return true;
+    } catch (err) {
+      replace(task.id, (t) => ({ ...t, subtasks: task.subtasks }));
+      setError(errorText(err));
+      return false;
+    }
+  }
+
+  const updateSubtask = (task: TaskData, subtask: SubtaskData, changes: SubtaskChanges) =>
+    changeSubtasks(
+      task,
+      task.subtasks.map((s) => (s.id === subtask.id ? { ...s, ...changes } : s)),
+      () => api<TaskData>(`${subtasksUrl(task)}${subtask.id}/`, { token, method: "PATCH", body: changes }),
+    );
+
+  const removeSubtask = (task: TaskData, subtask: SubtaskData) =>
+    changeSubtasks(
+      task,
+      task.subtasks.filter((s) => s.id !== subtask.id),
+      () => api<TaskData>(`${subtasksUrl(task)}${subtask.id}/`, { token, method: "DELETE" }),
+    );
+
   const toggleDone = (task: TaskData) => update(task, { status: task.status === "done" ? "todo" : "done" });
 
-  return { tasks, error, toggleDone, update, updateSeries, remove, makeRecurring, setSeriesEnd };
+  return {
+    tasks, error, toggleDone, update, updateSeries, remove, makeRecurring, setSeriesEnd,
+    addSubtask, updateSubtask, removeSubtask,
+  };
 }

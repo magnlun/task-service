@@ -137,3 +137,17 @@ inloggningen inte bara på adressen (Microsofts adress är inte verifierad). /ap
 /api/login/external/email/ svarar då {"needsLink": true, "provider", "email", "pending"}. Klienten ber användaren
 logga in på kontot och skickar sedan POST /api/account/identities/<provider>/ {"pending"} med den nya sessionen.
 pending är signerad och gäller i 15 minuter.
+
+## Deluppgifter (REST)
+Varje uppgift har "subtasks": [{"id","title","done","assignee"}] i ordning. Alla medlemmar i gruppen får ändra dem.
+- POST /api/groups/<id>/tasks/<task id>/subtasks/ {"title"}: lägg till sist (högst 100 per uppgift).
+  För en förekomst av en återkommande uppgift, skicka även seriesId och occurrenceAt. Förekomsten sparas
+  då och behåller sitt id. Deluppgifter hör till den förekomsten, inte till serien.
+- PATCH /api/groups/<id>/tasks/<task id>/subtasks/<subtask id>/ {"title"?, "done"?, "assignee"?}
+  assignee: en medlems användarnamn eller null. Den som lämnar gruppen blir ansvarig för ingen deluppgift.
+  Den ansvarige för en deluppgift ser uppgiften i sin egen lista (task.list utan groupId) och får prenumerera
+  på den, men bara uppgiftens ansvarige kan kryssa av själva uppgiften med task.set_status.
+- DELETE samma adress tar bort den.
+Alla tre svarar med hela uppgiften, och andra medlemmar får group.task.updated.
+Uppgiftens egen status ändras inte när alla deluppgifter är klara.
+Deluppgifterna följer med när en serie flyttas eller delas, och när en uppgift görs återkommande.

@@ -349,3 +349,78 @@ class GroupTaskRepeat(ActorMixin, APIView):
         except services.EndsBeforeStart:
             raise ValidationError({"endsAt": ["The end can not be before the first date."]})
         return Response(to_wire({"task": serialize_task(first), "series": serialize_series(series)}), status=201)
+
+
+def subtask_title(data):
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+        raise ValidationError({"title": ["Enter a title of at most 200 characters."]})
+    return title.strip()
+
+
+class GroupSubtaskList(ActorMixin, APIView):
+    """POST /api/groups/<id>/tasks/<task id>/subtasks/ {"title"} adds a subtask last. The answer is the task.
+
+    For an occurrence of a recurring task, also send seriesId and occurrenceAt. The occurrence is then stored,
+    and keeps its id. Subtasks belong to that one occurrence, not to the series. Any member of the group may.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, group_id, task_id):
+        group = member_group(request.user, group_id)
+        data = json_object(request)
+        title = subtask_title(data)
+        try:
+            task = services.add_subtask(group, task_id, title, data.get("series_id"), data.get("occurrence_at"))
+        except services.NotFound:
+            raise NotFound()
+        except services.TooManySubtasks as error:
+            raise ValidationError({"title": [str(error)]})
+        except (TypeError, ValueError, AttributeError, OverflowError):
+            raise ValidationError("seriesId and occurrenceAt must be a series ID and an ISO 8601 time")
+        return Response(to_wire(serialize_task(task)), status=201)
+
+
+class GroupSubtaskDetail(ActorMixin, APIView):
+    """PATCH /api/groups/<id>/tasks/<task id>/subtasks/<subtask id>/ with any of
+    {"title", "done": true | false, "assignee": <username of a member> | null}.
+    DELETE removes it. Both answer with the task.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, group_id, task_id, subtask_id):
+        group = member_group(request.user, group_id)
+        data = json_object(request)
+        changes = {}
+        if "title" in data:
+            changes["title"] = subtask_title(data)
+        if "done" in data:
+            if not isinstance(data["done"], bool):
+                raise ValidationError({"done": ["Use true or false."]})
+            changes["done"] = data["done"]
+        if "assignee" in data:
+            username = data["assignee"]
+            if username is None:
+                changes["assignee_id"] = None
+            else:
+                member = group.members.filter(username=username).first() if isinstance(username, str) else None
+                if member is None:
+                    raise ValidationError({"assignee": ["Must be a member of the group."]})
+                changes["assignee_id"] = member.pk
+        if not changes:
+            raise ValidationError("Send at least one of title, done and assignee.")
+        try:
+            task = services.update_subtask(group, task_id, subtask_id, changes)
+        except services.NotFound:
+            raise NotFound()
+        return Response(to_wire(serialize_task(task)))
+
+    def delete(self, request, group_id, task_id, subtask_id):
+        group = member_group(request.user, group_id)
+        try:
+            task = services.delete_subtask(group, task_id, subtask_id)
+        except services.NotFound:
+            raise NotFound()
+        return Response(to_wire(serialize_task(task)))

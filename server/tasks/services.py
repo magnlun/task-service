@@ -5,11 +5,11 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Prefetch, Q
 
 from .actor import acting_as
 from .events import serialize_task
-from .models import Task, TaskGroup, TaskSeries
+from .models import Subtask, Task, TaskGroup, TaskSeries
 
 MAX_RANGE = timedelta(days=366)
 MAX_INTERVAL_DAYS = 365
@@ -121,16 +121,18 @@ def _edit_whole_series(series, at, changes, moved_to):
         # An occurrence's id and slot come from its time, so stored ones are stored again at the new time
         rows = list(series.occurrences.all().values(
             "title", "assignee_id", "status", "is_cancelled", "occurrence_at", "due_date"))
+        steps = {task.occurrence_at: _subtask_rows(task) for task in series.occurrences.all()}
         series.occurrences.all().delete()
         series.save()
         for row in rows:
             new_at = _shift(series, row["occurrence_at"], delta)
-            Task.objects.create(
+            task = Task.objects.create(
                 id=occurrence_id(series.pk, new_at), series=series, occurrence_at=new_at,
                 title=row["title"], assignee_id=row["assignee_id"], status=row["status"],
                 is_cancelled=row["is_cancelled"],
                 due_date=_shift(series, row["due_date"], delta) if row["due_date"] else new_at,
             )
+            _restore_subtasks(task, steps[row["occurrence_at"]])
     else:
         series.save()
     now_at = _shift(series, at, delta)
@@ -148,13 +150,26 @@ def _split_series(series, at, stored, changes, delta):
         raise EndsBeforeStart("The series would end before it starts.")
     carried = {"assignee_id": changes["assignee_id"] if "assignee_id" in changes else (
         stored.assignee_id if stored else series.default_assignee_id)}
+    steps = []
     if stored:
         carried["status"] = stored.status
         carried["title"] = stored.title
+        steps = _subtask_rows(stored)
         stored.delete()  # the edited occurrence moves to the new series
     _end_before(series, at)
     new_series.save()
-    return materialize(new_series, new_at, **carried)
+    task = materialize(new_series, new_at, **carried)
+    _restore_subtasks(task, steps)
+    return task
+
+
+def _subtask_rows(task):
+    """What is needed to give another task the same subtasks, for when a task is stored again under a new id."""
+    return list(task.subtasks.values("title", "done", "position", "assignee_id"))
+
+
+def _restore_subtasks(task, rows):
+    Subtask.objects.bulk_create([Subtask(task=task, **row) for row in rows])
 
 
 class NotFound(Exception):
@@ -201,12 +216,19 @@ def find_slot(series_id, occurrence_at):
     return series, at
 
 
+def assigned_to(user):
+    """Tasks that are the user's own: they are responsible for the task, or for one of its subtasks."""
+    return Q(assignee=user) | Q(subtasks__assignee=user)
+
+
 def can_view(user, task_id):
-    return Task.objects.filter(pk=task_id, assignee=user).exists()
+    return Task.objects.filter(assigned_to(user), pk=task_id).exists()
 
 
 def can_view_occurrence(user, series, at):
     stored = series.occurrences.filter(occurrence_at=at).first()
+    if stored and stored.subtasks.filter(assignee=user).exists():
+        return True
     assignee_id = stored.assignee_id if stored else series.default_assignee_id
     return assignee_id == user.pk
 
@@ -243,7 +265,7 @@ def list_tasks(user, start, end, group_id=None, include_overdue=False):
         raise ValueError("invalid range")
 
     if group_id is None:
-        wanted = Q(assignee=user)
+        wanted = assigned_to(user)  # an occurrence with subtasks is stored, so this finds those too
         series_list = TaskSeries.objects.filter(default_assignee=user).select_related("default_assignee")
     else:
         group_id = uuid.UUID(group_id)
@@ -257,9 +279,10 @@ def list_tasks(user, start, end, group_id=None, include_overdue=False):
     if include_overdue and group_id is not None:
         # A stored occurrence (one that has been changed, or was a one-off task) counts too, a calculated one does not
         in_range |= Q(due_date__lt=start, status=Task.Status.TODO)
-    tasks = list(Task.objects.select_related("series", "assignee").filter(
+    subtasks = Prefetch("subtasks", queryset=Subtask.objects.select_related("assignee"))
+    tasks = list(Task.objects.select_related("series", "assignee").prefetch_related(subtasks).filter(
         wanted, in_range, is_cancelled=False
-    ))
+    ).distinct())  # a task with several of the user's subtasks is joined once for each
 
     # Every stored slot hides the calculated one, whoever it is assigned to now
     stored = set(Task.objects.filter(
@@ -394,6 +417,7 @@ def make_recurring(group, task_id, rrule, ends_at=None):
             raise ValueError("; ".join(error.messages))
         series.save()
         first = materialize(series, first_at, status=task.status)
+        task.subtasks.update(task=first)  # before the delete, which would take them along
         task.delete()
     return series, first
 
@@ -403,3 +427,68 @@ class NeedsDate(ValueError):
 
 class EndsBeforeStart(ValueError):
     """The end of a series is before its first date."""
+
+
+class TooManySubtasks(ValueError):
+    """A task has as many subtasks as it may have."""
+
+
+def _stored_group_task(group, task_id, series_id=None, occurrence_at=None):
+    """The task of the group, locked. A calculated occurrence is stored first. Call inside transaction.atomic()."""
+    if series_id:
+        series, at, stored = _locked_slot(group, task_id, series_id, occurrence_at)
+        task = stored or materialize(series, at)
+    else:
+        task = Task.objects.filter(group=group, series__isnull=True, pk=task_id, is_cancelled=False).first()
+        if task is None:
+            raise NotFound
+    return Task.objects.select_for_update().select_related("series", "assignee").get(pk=task.pk)
+
+
+def _touch(task):
+    """Tell everyone the task changed: post_save publishes it, subtasks included."""
+    task.save(update_fields=["updated_at"])
+
+
+def add_subtask(group, task_id, title, series_id=None, occurrence_at=None):
+    """Add a subtask last in a task of the group. Returns the task. Raises NotFound, TooManySubtasks."""
+    with transaction.atomic():
+        task = _stored_group_task(group, task_id, series_id, occurrence_at)
+        if task.subtasks.count() >= Subtask.MAX_PER_TASK:
+            raise TooManySubtasks(f"A task can have at most {Subtask.MAX_PER_TASK} subtasks.")
+        last = task.subtasks.aggregate(last=Max("position"))["last"]
+        Subtask.objects.create(task=task, title=title, position=0 if last is None else last + 1)
+        _touch(task)
+    return task
+
+
+def _group_subtask(group, task_id, subtask_id):
+    """A subtask of a task of the group that is not cancelled. Only stored tasks have subtasks."""
+    subtask = Subtask.objects.filter(
+        Q(task__group=group, task__series__isnull=True) | Q(task__series__group=group),
+        pk=subtask_id, task_id=task_id, task__is_cancelled=False,
+    ).first()
+    if subtask is None:
+        raise NotFound
+    return subtask
+
+
+def update_subtask(group, task_id, subtask_id, changes):
+    """changes: title, done and/or assignee_id (a member of the group, or None). Returns the task."""
+    with transaction.atomic():
+        subtask = _group_subtask(group, task_id, subtask_id)
+        for name, value in changes.items():
+            setattr(subtask, name, value)
+        subtask.save()
+        task = Task.objects.select_for_update().select_related("series", "assignee").get(pk=task_id)
+        _touch(task)
+    return task
+
+
+def delete_subtask(group, task_id, subtask_id):
+    """Returns the task."""
+    with transaction.atomic():
+        _group_subtask(group, task_id, subtask_id).delete()
+        task = Task.objects.select_for_update().select_related("series", "assignee").get(pk=task_id)
+        _touch(task)
+    return task
