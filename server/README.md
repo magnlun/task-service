@@ -130,3 +130,10 @@ Uppsättning i Google Cloud Console (APIs & Services > Credentials):
 - Sätt klient-ID:t i GOOGLE_CLIENT_ID (servern) och som byggargument VITE_GOOGLE_CLIENT_ID (klienten;
   docker-compose.yml tar det från GOOGLE_CLIENT_ID). Tomt = ingen Google-knapp.
 - GOOGLE_ALLOWED_DOMAINS (valfritt): kommaseparerade Workspace-domäner som får logga in. Tomt = alla konton.
+
+## Inloggning med en adress som redan har ett konto
+Ger Microsoft eller Google (eller användaren, efter needsEmail) en adress som ett konto redan har, kopplas
+inloggningen inte bara på adressen (Microsofts adress är inte verifierad). /api/login/<provider>/ och
+/api/login/external/email/ svarar då {"needsLink": true, "provider", "email", "pending"}. Klienten ber användaren
+logga in på kontot och skickar sedan POST /api/account/identities/<provider>/ {"pending"} med den nya sessionen.
+pending är signerad och gäller i 15 minuter.

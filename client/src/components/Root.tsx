@@ -42,6 +42,8 @@ export default function Root() {
                 onStopAwaiting={ auth.stopAwaiting }
                 loggedIn={ auth.token !== null }
                 onSignedIn={ auth.signedIn }
+                pendingLink={ auth.pendingLink }
+                onCancelLink={ auth.cancelLink }
             />
         );
     }

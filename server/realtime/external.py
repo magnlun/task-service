@@ -7,14 +7,12 @@ from django.db import transaction
 
 from tasks.models import ExternalIdentity, email_in_use
 from .confirmation import forget_stale_signups, required as confirmation_required
-from .providers import SignInError
+from .providers import Identity, SignInError, get_provider
 
 User = get_user_model()
-PENDING_SALT, PENDING_MAX_AGE = "external-pending", 900  # seconds to fill in the email
-
-
-class EmailTaken(Exception):
-    """Another account has the email that was entered."""
+# A signed note of a proven sign-in with another service, that is not an account's yet: for entering an email,
+# or for linking it to an existing account after logging in to that. Seconds it lasts:
+PENDING_SALT, PENDING_MAX_AGE = "external-pending", 900
 
 
 class NeedsEmail(Exception):
@@ -22,6 +20,25 @@ class NeedsEmail(Exception):
 
     def __init__(self, pending):
         self.pending = pending
+
+
+class NeedsLink(Exception):
+    """An account already has the address. It is not linked by the address alone (another service's address
+    may not be verified): the user logs in to that account, and the pending sign-in is linked to it then."""
+
+    def __init__(self, pending, email):
+        self.pending, self.email = pending, email
+
+
+def pending_for(provider_id, identity):
+    return signing.dumps({"provider": provider_id, "subject": identity.subject, "name": identity.name}, salt=PENDING_SALT)
+
+
+def read_pending(pending):
+    try:
+        return signing.loads(pending, salt=PENDING_SALT, max_age=PENDING_MAX_AGE)
+    except signing.BadSignature:
+        raise SignInError("Inloggningen är för gammal. Försök igen.") from None
 
 
 def free_username(name):
@@ -53,18 +70,16 @@ def user_for(provider_id, identity):
         return user
     if not settings.ALLOW_REGISTRATION:
         raise SignInError("Nya konton kan inte skapas just nu.")
-    if identity.email and not email_in_use(identity.email):
-        return create_user(provider_id, identity.subject, identity.name, identity.email)
-    raise NeedsEmail(signing.dumps(
-        {"provider": provider_id, "subject": identity.subject, "name": identity.name}, salt=PENDING_SALT
-    ))
+    if not identity.email:
+        raise NeedsEmail(pending_for(provider_id, identity))
+    if email_in_use(identity.email):
+        raise NeedsLink(pending_for(provider_id, identity), identity.email)
+    return create_user(provider_id, identity.subject, identity.name, identity.email)
 
 
 def user_from_pending(pending, email):
-    try:
-        data = signing.loads(pending, salt=PENDING_SALT, max_age=PENDING_MAX_AGE)
-    except signing.BadSignature:
-        raise SignInError("Inloggningen är för gammal. Försök igen.") from None
+    """The user for a pending sign-in, now that they have entered an email. Raises NeedsLink if it is taken."""
+    data = read_pending(pending)
     forget_stale_signups()
     user = known_user(data["provider"], data["subject"])  # already made, say by a double click
     if user:
@@ -72,7 +87,7 @@ def user_from_pending(pending, email):
     if not settings.ALLOW_REGISTRATION:
         raise SignInError("Nya konton kan inte skapas just nu.")
     if email_in_use(email):
-        raise EmailTaken
+        raise NeedsLink(pending, email)
     return create_user(data["provider"], data["subject"], data["name"], email)
 
 
@@ -82,6 +97,14 @@ def link(user, provider, identity):
     if ExternalIdentity.objects.filter(provider=provider.id, subject=identity.subject).exists():
         raise SignInError(f"Det {provider.label}-kontot används redan av ett annat konto.")
     ExternalIdentity.objects.create(user=user, provider=provider.id, subject=identity.subject)
+
+
+def link_pending(user, provider_id, pending):
+    """Link a pending sign-in (from NeedsLink or NeedsEmail) to the user, who has just logged in."""
+    data = read_pending(pending)
+    if data["provider"] != provider_id:
+        raise SignInError("Inloggningen hör till en annan tjänst.")
+    link(user, get_provider(provider_id), Identity(subject=data["subject"], name=data["name"]))
 
 
 def unlink(user, provider_id):

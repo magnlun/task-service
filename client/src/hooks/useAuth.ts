@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { ApiError, api, errorText } from "../api";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
-import { providers } from "../providers";
+import { providerLabel, providers } from "../providers";
 
 type ExternalAnswer =
   | { token: string; username: string }
   | { needsEmail: true; pending: string }
-  | { needsConfirmation: true; email: string };
+  | { needsConfirmation: true; email: string }
+  | { needsLink: true; provider: string; email: string; pending: string };
+
+/** A sign-in with another service whose address an account already has. It is linked once the user logs in to that. */
+export interface PendingLink {
+  provider: string;
+  email: string;
+  /** The server's signed note of the sign-in, sent with the link request */
+  pending: string;
+}
 
 /** A new account that may log in once the link mailed to it is opened */
 export interface AwaitingConfirmation {
@@ -26,10 +35,40 @@ export function useAuth() {
   const [error, setError] = useState("");
   const [pendingExternal, setPendingExternal] = useState<string | null>(null);
   const [awaiting, setAwaiting] = useState<AwaitingConfirmation | null>(null);
+  const [pendingLink, setPendingLink] = useState<PendingLink | null>(null);
 
   function start(next: Session) {
     saveSession(next);
     setSession(next);
+  }
+
+  /** A login succeeded. A sign-in waiting to be linked is linked first; if that fails the user stays logged out. */
+  async function begin(next: Session) {
+    if (pendingLink) {
+      try {
+        await api(`/api/account/identities/${pendingLink.provider}/`, {
+          token: next.token,
+          method: "POST",
+          body: { pending: pendingLink.pending },
+        });
+      } catch (err) {
+        void api("/api/logout/", { token: next.token, method: "POST" }).catch(() => {});
+        setError(`Inloggningen lyckades, men ${providerLabel(pendingLink.provider)}-kontot kunde inte kopplas: ${errorText(err)}`);
+        return;
+      }
+      setPendingLink(null);
+    }
+    start(next);
+  }
+
+  function askToLink(link: PendingLink) {
+    setPendingExternal(null);
+    if (pendingLink && pendingLink.provider !== link.provider) {
+      // Already linking one service, and this one is not linked to the account either
+      setError(`Det ${providerLabel(link.provider)}-kontot är inte heller kopplat. Logga in med användarnamn och lösenord.`);
+      return;
+    }
+    setPendingLink(link);
   }
 
   async function login(user: string, password: string) {
@@ -40,7 +79,7 @@ export function useAuth() {
         method: "POST",
         body: { username: user, password },
       });
-      start({ token: res.token, username: user });
+      await begin({ token: res.token, username: user });
     } catch (err) {
       if (isUnconfirmed(err)) setAwaiting({ email: "", credentials: { username: user, password } });
       else setError(err instanceof ApiError && err.status === 400 ? "Fel användarnamn eller lösenord." : errorText(err));
@@ -109,11 +148,14 @@ export function useAuth() {
       if ("needsEmail" in res) {
         setPendingExternal(res.pending);
       }
+      else if ("needsLink" in res) {
+        askToLink(res);
+      }
       else if ("needsConfirmation" in res) {
         setAwaiting({ email: res.email });
       }
       else {
-        start({ token: res.token, username: res.username });
+        await begin({ token: res.token, username: res.username });
       }
     } catch (err) {
       setError(errorText(err));
@@ -132,15 +174,11 @@ export function useAuth() {
         body: { pending: pendingExternal, email },
       });
       setPendingExternal(null);
-      if ("needsConfirmation" in res) setAwaiting({ email: res.email });
-      else if ("token" in res) start({ token: res.token, username: res.username });
+      if ("needsLink" in res) askToLink(res);
+      else if ("needsConfirmation" in res) setAwaiting({ email: res.email });
+      else if ("token" in res) await begin({ token: res.token, username: res.username });
     } catch (err) {
-      const taken = err instanceof ApiError && err.status === 400 && (err.body as { email?: string[] } | null)?.email;
-      setError(
-          taken
-              ? "Den e-postadressen används redan av ett konto. Logga in med användarnamn och lösenord och och koppla den andra inloggningen under Inställningar."
-              : errorText(err),
-      );
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -166,6 +204,11 @@ export function useAuth() {
     pendingExternal: pendingExternal !== null,
     completeExternal,
     cancelExternal,
+    pendingLink,
+    cancelLink: () => {
+      setPendingLink(null);
+      setError("");
+    },
     awaiting,
     resendConfirmation,
     stopAwaiting,

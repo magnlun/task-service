@@ -6,7 +6,8 @@ import ForgotPassword from "./ForgotPassword";
 import ExternalEmail from "./ExternalEmail";
 import CheckEmail from "./CheckEmail";
 import ConfirmEmail from "./ConfirmEmail";
-import type { AwaitingConfirmation } from "../hooks/useAuth";
+import LinkAccount from "./LinkAccount";
+import type { AwaitingConfirmation, PendingLink } from "../hooks/useAuth";
 
 interface Props {
     view: "login" | "register" | "forgot" | "reset" | "confirm";
@@ -26,6 +27,8 @@ interface Props {
     onStopAwaiting: () => void;
     loggedIn: boolean;
     onSignedIn: (token: string, username: string) => void;
+    pendingLink: PendingLink | null;
+    onCancelLink: () => void;
 }
 
 /** Everything a logged-out user sees: the login form (at /login) or the register form (at /register) */
@@ -46,6 +49,8 @@ export default function AuthPage({
                                      onStopAwaiting,
                                      loggedIn,
                                      onSignedIn,
+                                     pendingLink,
+                                     onCancelLink,
                                  }: Props) {
     // An error belongs to the page it happened on
     useEffect(onClearError, [view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,6 +58,15 @@ export default function AuthPage({
         return (
             <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
                 <CheckEmail awaiting={ awaiting } onResend={ onResendConfirmation } onBack={ onStopAwaiting }/>
+            </main>
+        );
+    }
+    // Not over the pages for a forgotten password: the link is still made when the user then logs in
+    if (pendingLink && (view === "login" || view === "register")) {
+        return (
+            <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
+                <LinkAccount link={ pendingLink } busy={ busy } error={ error } onLogin={ onLogin }
+                             onProvider={ onProvider } onCancel={ onCancelLink }/>
             </main>
         );
     }

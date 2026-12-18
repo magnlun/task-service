@@ -15,7 +15,9 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from realtime import confirmation
 from realtime.auth import expiry_for, push_expiry
 from realtime.casing import from_wire, to_wire
-from realtime.external import EmailTaken, NeedsEmail, link, unlink, user_for, user_from_pending
+from realtime.external import (
+    NeedsEmail, NeedsLink, link, link_pending, read_pending, unlink, user_for, user_from_pending,
+)
 from realtime.models import SESSION_TTL, UserSettings, get_settings, session_ttl
 from realtime.password_reset import send_reset_email, user_for_link
 from realtime.providers import SignInError, get_provider
@@ -297,6 +299,10 @@ class ExternalSessionView(LoginView):
     def get_post_response_data(self, request, token, instance):
         return {**super().get_post_response_data(request, token, instance), "username": request.user.username}
 
+    @staticmethod
+    def needs_link(provider_id, needs):
+        return Response({"needsLink": True, "provider": provider_id, "email": needs.email, "pending": needs.pending})
+
     def sign_in_or_confirm(self, request, user, format=None):
         """A new account is not signed in: it is mailed a link to confirm its address first."""
         if confirmation.needs_confirmation(user):
@@ -321,8 +327,12 @@ def verified_identity(request, provider_id):
 
 
 class ExternalLoginView(ExternalSessionView):
-    """POST /api/login/<provider>/ {"credential"} -> {"token", "expiry", "username"}, {"needsEmail": true, "pending"},
-    or {"needsConfirmation": true, "email"} for an account whose address is not confirmed yet (a link is mailed)."""
+    """POST /api/login/<provider>/ {"credential"} -> one of
+    {"token", "expiry", "username"}: signed in,
+    {"needsEmail": true, "pending"}: no usable address, send one to /api/login/external/email/,
+    {"needsLink": true, "provider", "email", "pending"}: an account has the address. Log in to it and send pending to
+        POST /api/account/identities/<provider>/ to link this sign-in,
+    {"needsConfirmation": true, "email"}: the account's address is not confirmed yet (a link is mailed)."""
 
     def post(self, request, provider, format=None):
         provider, identity = verified_identity(request, provider)
@@ -332,6 +342,8 @@ class ExternalLoginView(ExternalSessionView):
             raise ValidationError(str(error))
         except NeedsEmail as needs:
             return Response({"needsEmail": True, "pending": needs.pending})
+        except NeedsLink as needs:
+            return self.needs_link(provider.id, needs)
         return self.sign_in_or_confirm(request, user, format)
 
 
@@ -346,10 +358,11 @@ class ExternalEmailView(ExternalSessionView):
     def post(self, request, format=None):
         serializer = ExternalEmailSerializer(data=request.data if isinstance(request.data, dict) else {})
         serializer.is_valid(raise_exception=True)
+        pending = serializer.validated_data["pending"]
         try:
-            user = user_from_pending(serializer.validated_data["pending"], serializer.validated_data["email"])
-        except EmailTaken:
-            raise ValidationError({"email": ["A user with that email already exists."]})
+            user = user_from_pending(pending, serializer.validated_data["email"])
+        except NeedsLink as needs:
+            return self.needs_link(read_pending(pending)["provider"], needs)
         except SignInError as error:
             raise ValidationError(str(error))
         return self.sign_in_or_confirm(request, user, format)
@@ -410,14 +423,19 @@ class ConfirmResendView(APIView):
 
 
 class IdentityView(APIView):
-    """POST /api/account/identities/<provider>/ {"credential"} links a service. DELETE removes it."""
+    """POST /api/account/identities/<provider>/ links a service. DELETE removes it.
+    Send {"credential"} from the service, or {"pending"} from a sign-in that answered needsLink (or needsEmail)."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, provider):
-        provider, identity = verified_identity(request, provider)
+        pending = request.data.get("pending") if isinstance(request.data, dict) else None
         try:
-            link(request.user, provider, identity)
+            if isinstance(pending, str):
+                link_pending(request.user, provider, pending)
+            else:
+                verified_provider, identity = verified_identity(request, provider)
+                link(request.user, verified_provider, identity)
         except SignInError as error:
             raise ValidationError(str(error))
         return Response(to_wire(AccountSerializer(request.user).data))
