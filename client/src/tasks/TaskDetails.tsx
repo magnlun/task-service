@@ -19,13 +19,10 @@ interface Props {
     /** The usernames of the group, or null while they load */
     members: string[] | null;
     onToggle: () => void;
-    /** null: nobody is responsible */
-    onDueChange: (due: Temporal.Instant | null) => void;
     /** Make the task recurring, ending at endsAt or never. Resolves to true if it was saved. */
     onMakeRecurring: (every: RepeatInterval, endsAt: Temporal.Instant | null) => Promise<boolean>;
     /** Set when the recurring task ends, or null for never */
     onSeriesEnd: (endsAt: Temporal.Instant | null) => void;
-    onDelete: () => void;
     /** Resolves to true if it was saved */
     onAddSubtask: (title: string) => Promise<boolean>;
     onChangeSubtask: (subtask: SubtaskData, changes: SubtaskChanges) => void;
@@ -40,10 +37,8 @@ export default function TaskDetails({
                                         groupName,
                                         members,
                                         onToggle,
-                                        onDueChange,
                                         onMakeRecurring,
                                         onSeriesEnd,
-                                        onDelete,
                                         onAddSubtask,
                                         onChangeSubtask,
                                         onDeleteSubtask,
@@ -68,10 +63,6 @@ export default function TaskDetails({
                     onAssign={ (subtask, assignee) => onChangeSubtask(subtask, { assignee }) }
                     onDelete={ onDeleteSubtask }
                 />
-            </DetailRow>
-            <DetailRow label="Förfaller">
-                <DateTimePicker label="Förfaller" value={ task.dueDate } clearable={ !task.seriesId }
-                                onChange={ onDueChange }/>
             </DetailRow>
             { task.rrule && (
                 <DetailRow label="Återkommer">
@@ -98,11 +89,6 @@ export default function TaskDetails({
                 </DetailRow>
             ) }
             <DetailRow label="Grupp">{ groupName }</DetailRow>
-            <div className="border-t border-gray-200 pt-5 dark:border-white/10">
-                <Button type="button" variant="danger" onClick={ onDelete }>
-                    Ta bort uppgift
-                </Button>
-            </div>
         </dl>
     );
 }

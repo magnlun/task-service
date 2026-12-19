@@ -2,22 +2,27 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useEffect, type ReactNode } from "react";
 import { classNames } from "../classNames";
 import AssigneeButton from "../tasks/AssigneeButton";
+import DueDateButton from "../tasks/DueDateButton";
+import {TaskData} from "../types";
+import { Temporal } from "temporal-polyfill";
+import DeleteButton from "../tasks/DeleteButton";
 
 interface Props {
   open: boolean;
-  title: string;
   onClose: () => void;
   children: ReactNode;
-  assignee: string | null;
-  onAssign: (username: string | null) => void; 
+  onAssign: (username: string | null) => void;
+  onDueDateChange: (date: Temporal.Instant | null) => void;
   members: string[];
+  task: TaskData | null;
+  onDelete: () => void;
 }
 
 /**
  * Slides in from the right edge. On desktop the page content makes room for it
  * (AppShell watches data-detail-open); on small screens it covers the page.
  */
-export default function DetailPanel({ open, title, onClose, children, assignee, onAssign, members, }: Props) {
+export default function DetailPanel({ open, onClose, children, onAssign, onDueDateChange, members, task, onDelete }: Props) {
   useEffect(() => {
     if (!open) return;
     // Escape closes a dialog on top of the panel (see ScopeDialog), not the panel under it
@@ -36,14 +41,22 @@ export default function DetailPanel({ open, title, onClose, children, assignee, 
       )}
     >
       <div className="mb-6 flex items-start justify-between gap-x-3">
-        <h2 className="text-base/7 font-semibold break-words">{title}</h2>
+        <h2 className="text-base/7 font-semibold break-words">{task?.title }</h2>
         <div className="flex items-center gap-x-3">
+          <DueDateButton
+            value={ task?.dueDate ?? null }
+            label={ "Deadline" }
+            onChange={ (date) => onDueDateChange(date ? date.toZonedDateTime("Europe/Stockholm").toInstant() : null) }
+          />
           <AssigneeButton
-            value={ assignee }
+            value={ task?.assignee ?? null }
             members={ members }
-            label={ title }
+            label={ "Ansvarig" }
             onChange={ (username) => onAssign(username) }
           />
+          <DeleteButton
+              onClick={onDelete}
+            />
           <button
             type="button"
             onClick={onClose}

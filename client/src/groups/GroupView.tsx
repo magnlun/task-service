@@ -54,7 +54,10 @@ export default function GroupView({ token, group, settings, onChooseView, refres
      * Show a task. month: show the month of this due date (in the month view). replace: instead of the address
      * in the history, for when the open task got a new id.
      */
-    const openTask = (id: string, { month, replace = false }: { month?: Temporal.Instant | null; replace?: boolean } = {}) =>
+    const openTask = (id: string, { month, replace = false }: {
+        month?: Temporal.Instant | null;
+        replace?: boolean
+    } = {}) =>
         void navigate({
             to: "/groups/$groupId/tasks/$taskId",
             params: { ...params, taskId: id },
@@ -145,14 +148,16 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                     onOpen={ toggleTask }
                 />
             ) }
-            <DetailPanel open={ selected !== null } title={ selected?.title ?? "" } onClose={ closeTask } assignee={ selected?.assignee ?? null } onAssign={ (username) => edit(selected!, { assignee: username }) } members={ members ?? [] }>
+            <DetailPanel open={ selected !== null } onClose={ closeTask }
+                         onAssign={ (username) => edit(selected!, { assignee: username }) } members={ members ?? [] }
+                         task={ selected } onDueDateChange={ (due) => edit(selected!, { dueDate: due }) }
+                         onDelete={ () => (selected!.seriesId ? setPendingDelete(selected) : void deleteTask(selected!)) }>
                 { selected && (
                     <TaskDetails
                         task={ selected }
                         groupName={ group.name }
                         members={ members }
                         onToggle={ () => list.toggleDone(selected) }
-                        onDueChange={ (due) => edit(selected, { dueDate: due }) }
                         onMakeRecurring={ (every, endsAt) => makeRecurring(selected, every, endsAt) }
                         onDelete={ () => (selected.seriesId ? setPendingDelete(selected) : void deleteTask(selected)) }
                         onSeriesEnd={ (endsAt) => void list.setSeriesEnd(selected, endsAt) }
