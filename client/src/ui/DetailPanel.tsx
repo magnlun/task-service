@@ -1,19 +1,23 @@
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useEffect, type ReactNode } from "react";
 import { classNames } from "../classNames";
+import SubtaskAssignee from "../tasks/SubtaskAssignee";
 
 interface Props {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  assignee: string | null;
+  onAssign: (username: string | null) => void; 
+  members: string[];
 }
 
 /**
  * Slides in from the right edge. On desktop the page content makes room for it
  * (AppShell watches data-detail-open); on small screens it covers the page.
  */
-export default function DetailPanel({ open, title, onClose, children }: Props) {
+export default function DetailPanel({ open, title, onClose, children, assignee, onAssign, members, }: Props) {
   useEffect(() => {
     if (!open) return;
     // Escape closes a dialog on top of the panel (see ScopeDialog), not the panel under it
@@ -33,14 +37,22 @@ export default function DetailPanel({ open, title, onClose, children }: Props) {
     >
       <div className="mb-6 flex items-start justify-between gap-x-3">
         <h2 className="text-base/7 font-semibold break-words">{title}</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          className="-m-1 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
-        >
-          <span className="sr-only">Stäng</span>
-          <XMarkIcon aria-hidden="true" className="size-6" />
-        </button>
+        <div className="flex items-center gap-x-3">
+          <SubtaskAssignee
+            value={ assignee }
+            members={ members }
+            label={ title }
+            onChange={ (username) => onAssign(username) }
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="-m-1 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
+          >
+            <span className="sr-only">Stäng</span>
+            <XMarkIcon aria-hidden="true" className="size-6" />
+          </button>
+        </div>
       </div>
       {children}
     </aside>

@@ -144,14 +144,13 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                     onOpen={ toggleTask }
                 />
             ) }
-            <DetailPanel open={ selected !== null } title={ selected?.title ?? "" } onClose={ closeTask }>
+            <DetailPanel open={ selected !== null } title={ selected?.title ?? "" } onClose={ closeTask } assignee={ selected?.assignee ?? null } onAssign={ (username) => edit(selected!, { assignee: username }) } members={ members ?? [] }>
                 { selected && (
                     <TaskDetails
                         task={ selected }
                         groupName={ group.name }
                         members={ members }
                         onToggle={ () => list.toggleDone(selected) }
-                        onAssign={ (username) => edit(selected, { assignee: username }) }
                         onDueChange={ (due) => edit(selected, { dueDate: due }) }
                         onMakeRecurring={ (every, endsAt) => makeRecurring(selected, every, endsAt) }
                         onDelete={ () => (selected.seriesId ? setPendingDelete(selected) : void deleteTask(selected)) }

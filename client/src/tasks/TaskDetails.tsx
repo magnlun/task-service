@@ -3,7 +3,6 @@ import type {RepeatInterval, SubtaskData, TaskData} from "../types";
 import DateTimePicker from "../ui/DateTimePicker";
 import DetailRow from "../ui/DetailRow";
 import Muted from "../ui/Muted";
-import Select from "../ui/Select";
 import Checkbox from "../ui/Checkbox";
 import MakeRecurring from "./MakeRecurring";
 import DatePicker from "../ui/DatePicker";
@@ -20,7 +19,6 @@ interface Props {
     members: string[] | null;
     onToggle: () => void;
     /** null: nobody is responsible */
-    onAssign: (username: string | null) => void;
     onDueChange: (due: string | null) => void;
     /** Make the task recurring, ending at endsAt (ISO 8601) or never. Resolves to true if it was saved. */
     onMakeRecurring: (every: RepeatInterval, endsAt: string | null) => Promise<boolean>;
@@ -41,7 +39,6 @@ export default function TaskDetails({
                                         groupName,
                                         members,
                                         onToggle,
-                                        onAssign,
                                         onDueChange,
                                         onMakeRecurring,
                                         onSeriesEnd,
@@ -50,7 +47,6 @@ export default function TaskDetails({
                                         onChangeSubtask,
                                         onDeleteSubtask,
                                     }: Props) {
-    const options = [NOBODY, ...assignableNames(members, task.assignee).map((name) => ({ value: name, label: name }))];
 
     return (
         <dl className="space-y-5 text-sm/6">
@@ -70,15 +66,6 @@ export default function TaskDetails({
                     onRename={ (subtask, title) => onChangeSubtask(subtask, { title }) }
                     onAssign={ (subtask, assignee) => onChangeSubtask(subtask, { assignee }) }
                     onDelete={ onDeleteSubtask }
-                />
-            </DetailRow>
-            <DetailRow label="Ansvarig">
-                <Select
-                    label="Ansvarig"
-                    value={ task.assignee ?? "" }
-                    options={ options }
-                    disabled={ members === null }
-                    onChange={ (value) => onAssign(value || null) }
                 />
             </DetailRow>
             <DetailRow label="Förfaller">
