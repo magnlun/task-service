@@ -5,6 +5,7 @@ RUN npm ci
 
 # Local development only (deploy/local/docker-compose-dev.yml): the Vite dev server, with the source mounted
 FROM deps AS dev
+COPY . .
 CMD ["npx", "vite", "--host", "0.0.0.0"]
 
 FROM deps AS build
