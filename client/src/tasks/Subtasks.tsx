@@ -4,7 +4,7 @@ import { classNames } from "../classNames";
 import type { SubtaskData } from "../types";
 import Button from "../ui/Button";
 import Checkbox from "../ui/Checkbox";
-import SubtaskAssignee from "./SubtaskAssignee";
+import AssigneeButton from "./AssigneeButton";
 import TextInput from "../ui/TextInput";
 
 interface Props {
@@ -84,7 +84,7 @@ export default function Subtasks({ subtasks, members, onAdd, onToggle, onRename,
                                         { subtask.title }
                                     </button>
                                 ) }
-                                <SubtaskAssignee
+                                <AssigneeButton
                                     value={ subtask.assignee }
                                     members={ members }
                                     label={ subtask.title }

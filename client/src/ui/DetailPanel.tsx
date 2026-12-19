@@ -1,7 +1,7 @@
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useEffect, type ReactNode } from "react";
 import { classNames } from "../classNames";
-import SubtaskAssignee from "../tasks/SubtaskAssignee";
+import AssigneeButton from "../tasks/AssigneeButton";
 
 interface Props {
   open: boolean;
@@ -38,7 +38,7 @@ export default function DetailPanel({ open, title, onClose, children, assignee, 
       <div className="mb-6 flex items-start justify-between gap-x-3">
         <h2 className="text-base/7 font-semibold break-words">{title}</h2>
         <div className="flex items-center gap-x-3">
-          <SubtaskAssignee
+          <AssigneeButton
             value={ assignee }
             members={ members }
             label={ title }

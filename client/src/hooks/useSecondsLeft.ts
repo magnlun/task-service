@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
+import { nowMs } from "../dates";
 
 /** Seconds until the deadline (a timestamp in ms), counting down. null without a deadline. */
 export function useSecondsLeft(deadline: number | null) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(nowMs());
 
   useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    setNow(nowMs());
+    const timer = setInterval(() => setNow(nowMs()), 1000);
     return () => clearInterval(timer);
   }, [deadline]);
 

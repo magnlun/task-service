@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
-import { monthRange, startOfToday } from "../dates";
+import { monthRange, rangeFromToday } from "../dates";
 import type {GroupTasksResponse, RepeatInterval, Scope, SubtaskData, TaskData} from "../types";
 
 /** What can be changed in a task. assignee is a username, null for nobody; dueDate is ISO 8601, null for none. */
@@ -30,16 +30,14 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     let stale = false; // ignore answers to requests that a newer one has replaced
     const query = new URLSearchParams();
     if (range.flow) {
-      const start = startOfToday();
-      query.set("start", start.toISOString());
-      const end = new Date(start);
-      end.setMonth(end.getMonth() + FLOW_MONTHS);
-      query.set("end", end.toISOString());
+      const { start, end } = rangeFromToday(FLOW_MONTHS);
+      query.set("start", start);
+      query.set("end", end);
       query.set("overdue", "1"); // one-off tasks that are past due and not done
     } else {
-      const { first, last } = monthRange(range.offset);
-      query.set("start", first.toISOString());
-      query.set("end", last.toISOString());
+      const { start, end } = monthRange(range.offset);
+      query.set("start", start);
+      query.set("end", end);
     }
     api<GroupTasksResponse>(`/api/groups/${groupId}/tasks/?${query}`, { token })
       .then((data) => {

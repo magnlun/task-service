@@ -16,7 +16,7 @@ interface Props {
 /** A month of the group's tasks, with the ones without a date underneath */
 export default function GroupTasks({ list, offset, onOffsetChange, selectedId, onOpen }: Props) {
   const { tasks, error, toggleDone } = list;
-  const month = formatMonth(monthRange(offset).first);
+  const month = formatMonth(monthRange(offset).month);
   const dated = tasks?.filter((t) => t.dueDate) ?? [];
   const undated = tasks?.filter((t) => !t.dueDate) ?? [];
 

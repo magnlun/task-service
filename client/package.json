@@ -12,7 +12,8 @@
     "@heroicons/react": "^2.2.0",
     "@tanstack/react-router": "^1.171.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

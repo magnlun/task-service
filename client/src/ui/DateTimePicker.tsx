@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dateTimeInputValue as toInputValue, fromDateTimeInput } from "../dates";
 
 interface Props {
   /** Names the field for screen readers */
@@ -11,15 +12,6 @@ interface Props {
   clearable?: boolean;
   disabled?: boolean;
   className?: string;
-}
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** The value of a datetime-local input: the local time, "2026-12-24T10:00" */
-function toInputValue(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** How long to wait after the last keystroke before the change is reported */
@@ -40,7 +32,7 @@ export default function DateTimePicker({ label, value, onChange, clearable = fal
   function commit(text: string) {
     clearTimeout(timer.current);
     if (!text || text === toInputValue(value)) return; // empty means the field is half typed
-    onChange(new Date(text).toISOString()); // the text is in the user's time zone
+    onChange(fromDateTimeInput(text));
   }
 
   return (

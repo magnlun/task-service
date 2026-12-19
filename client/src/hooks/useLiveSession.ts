@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatNow, nowMs } from "../dates";
 import { askPermission, notifyGroupEvent, notifyInvited } from "../notify";
 import type { Envelope, ServerMessage } from "../types";
 
@@ -43,7 +44,7 @@ export function useLiveSession(token: string | null, options: Options) {
   });
 
   const addLog = useCallback((line: string) => {
-    setLog((l) => [`${new Date().toLocaleTimeString("sv-SE")} ${line}`, ...l].slice(0, 100));
+    setLog((l) => [`${formatNow()} ${line}`, ...l].slice(0, 100));
   }, []);
 
   const send = useCallback(
@@ -102,7 +103,7 @@ export function useLiveSession(token: string | null, options: Options) {
       case "auth.ok":
       case "session.renewed":
       case "pong":
-        setDeadline(Date.now() + msg.payload.expiresIn * 1000);
+        setDeadline(nowMs() + msg.payload.expiresIn * 1000);
         if (msg.type === "auth.ok") {
           retries.current = 0;
           authed.current = true;

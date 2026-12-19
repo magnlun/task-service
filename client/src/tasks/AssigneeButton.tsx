@@ -16,7 +16,7 @@ interface Props {
 const NOBODY = "";
 
 /** Who does a subtask: a small round button with their initial, and a list of the members. */
-export default function SubtaskAssignee({ value, members, label, onChange }: Props) {
+export default function AssigneeButton({ value, members, label, onChange }: Props) {
     return (
         <Listbox value={ value ?? NOBODY } onChange={ (name: string) => onChange(name || null) }
                  disabled={ members === null }>
