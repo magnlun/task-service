@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { Temporal } from "temporal-polyfill";
 import { dateInputValue, endOfDay } from "../dates";
 import type { RepeatInterval } from "../types";
 import Button from "../ui/Button";
@@ -7,10 +8,10 @@ import Select from "../ui/Select";
 import TextInput from "../ui/TextInput";
 
 interface Props {
-    /** The due date (ISO 8601), or null. A task needs one to recur: it is the first date. */
-    dueDate: string | null;
-    /** endsAt: where the series ends (ISO 8601), or null. Resolves to true if it was saved. */
-    onSubmit: (every: RepeatInterval, endsAt: string | null) => Promise<boolean>;
+    /** The due date, or null. A task needs one to recur: it is the first date. */
+    dueDate: Temporal.Instant | null;
+    /** endsAt: where the series ends, or null. Resolves to true if it was saved. */
+    onSubmit: (every: RepeatInterval, endsAt: Temporal.Instant | null) => Promise<boolean>;
 }
 
 const CUSTOM = "custom";

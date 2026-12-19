@@ -1,22 +1,26 @@
 import { Temporal } from "temporal-polyfill";
 
 /*
- * All date handling goes through Temporal. The server speaks ISO 8601 instants ("2026-12-24T09:00:00Z");
- * the user sees and types wall-clock times in their own time zone.
+ * All date handling goes through Temporal. A point in time is a Temporal.Instant; it goes to the server as an
+ * ISO 8601 string ("2026-12-24T09:00:00Z") by itself, through toJSON. The user sees and types wall-clock times
+ * in their own time zone.
  */
 
 const zone = () => Temporal.Now.timeZoneId();
 const thisMonth = () => Temporal.Now.plainDateISO().toPlainYearMonth();
 
-/** An ISO 8601 time as the user's local wall-clock time */
-const local = (iso: string) => Temporal.Instant.from(iso).toZonedDateTimeISO(zone());
+/** A point in time as the user's local wall-clock time */
+const local = (time: Temporal.Instant) => time.toZonedDateTimeISO(zone());
 
-/** A ZonedDateTime as an ISO 8601 instant for the server */
+/** A ZonedDateTime as an ISO 8601 instant, for a query string */
 const toIso = (time: Temporal.ZonedDateTime) => time.toInstant().toString();
 
-/** Months from `from` to `to`: 0 for the same month */
-const monthsBetween = (from: Temporal.PlainYearMonth, to: { year: number; month: number }) =>
-  (to.year - from.year) * 12 + (to.month - from.month);
+/** Months from this month to `month`: 0 for this month */
+const monthsFromNow = (month: Temporal.PlainYearMonth) =>
+  thisMonth().until(month, { largestUnit: "months" }).months;
+
+/** An ISO 8601 time from the server, or null */
+export const parseTime = (iso: string | null) => (iso === null ? null : Temporal.Instant.from(iso));
 
 /** A month `offset` months from now, from its first moment to its last second, in local time */
 export function monthRange(offset: number) {
@@ -39,8 +43,8 @@ export const formatMonth = (month: Temporal.PlainYearMonth) =>
   // A PlainYearMonth can only be formatted in the locale's own calendar, a PlainDate in any
   month.toPlainDate({ day: 1 }).toLocaleString("sv-SE", { month: "long", year: "numeric" });
 
-export const formatDue = (iso: string) =>
-  local(iso).toLocaleString("sv-SE", {
+export const formatDue = (time: Temporal.Instant) =>
+  local(time).toLocaleString("sv-SE", {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -48,8 +52,8 @@ export const formatDue = (iso: string) =>
     minute: "2-digit",
   });
 
-export const formatDueLong = (iso: string) =>
-  local(iso).toLocaleString("sv-SE", {
+export const formatDueLong = (time: Temporal.Instant) =>
+  local(time).toLocaleString("sv-SE", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -64,8 +68,8 @@ export const formatNow = () => Temporal.Now.plainTimeISO().toLocaleString("sv-SE
 export const formatTimeLeft = (seconds: number) =>
   `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min ${seconds % 60} s`;
 
-/** Months from now to the month of a date: 0 is this month */
-export const offsetOfDate = (iso: string): number => monthsBetween(thisMonth(), local(iso));
+/** Months from now to the month of a point in time: 0 is this month */
+export const offsetOfDate = (time: Temporal.Instant): number => monthsFromNow(local(time).toPlainDate().toPlainYearMonth());
 
 /** "2026-12" for the month `offset` months from now. Undefined for this month, so the address stays short. */
 export function monthParam(offset: number): string | undefined {
@@ -73,43 +77,39 @@ export function monthParam(offset: number): string | undefined {
   return thisMonth().add({ months: offset }).toString();
 }
 
-/** The reverse of monthParam: months from now for "2026-12". 0 when missing. */
+/** The reverse of monthParam: months from now for "2026-12". 0 when missing or not a month. */
 export function offsetFromMonthParam(month: string | undefined): number {
-  const match = /^(\d{4})-(\d{2})$/.exec(month ?? "");
-  if (!match) return 0;
-  return monthsBetween(thisMonth(), { year: Number(match[1]), month: Number(match[2]) });
+  if (!month) return 0;
+  try {
+    return monthsFromNow(Temporal.PlainYearMonth.from(month, { overflow: "reject" }));
+  } catch {
+    return 0; // someone edited the address
+  }
 }
 
-/** Orders two ISO 8601 times, for sort */
-export const compareTimes = (a: string, b: string) =>
-  Temporal.Instant.compare(Temporal.Instant.from(a), Temporal.Instant.from(b));
-
-export const isOverdue = (dueDate: string | null) =>
-  dueDate !== null && Temporal.Instant.compare(Temporal.Instant.from(dueDate), Temporal.Now.instant()) < 0;
+export const isOverdue = (dueDate: Temporal.Instant | null) =>
+  dueDate !== null && Temporal.Instant.compare(dueDate, Temporal.Now.instant()) < 0;
 
 /** Milliseconds since the epoch, now: for timers */
 export const nowMs = () => Temporal.Now.instant().epochMilliseconds;
 
-/** The local date of an ISO 8601 time, as the value of a date input: "2026-12-24". "" for none. */
-export function dateInputValue(iso: string | null): string {
-  return iso ? local(iso).toPlainDate().toString() : "";
+/** The local date of a point in time, as the value of a date input: "2026-12-24". "" for none. */
+export function dateInputValue(time: Temporal.Instant | null): string {
+  return time ? local(time).toPlainDate().toString() : "";
 }
 
-/** The last second of a local date ("2026-12-24") as an ISO 8601 time: where something that ends on that day ends */
-export function endOfDay(date: string): string {
-  return toIso(
-    Temporal.PlainDate.from(date).toZonedDateTime({
-      timeZone: zone(),
-      plainTime: Temporal.PlainTime.from("23:59:59"),
-    }),
-  );
+/** The last second of a local date ("2026-12-24"): where something that ends on that day ends */
+export function endOfDay(date: string): Temporal.Instant {
+  return Temporal.PlainDate.from(date)
+    .toZonedDateTime({ timeZone: zone(), plainTime: Temporal.PlainTime.from("23:59:59") })
+    .toInstant();
 }
 
-/** The local time of an ISO 8601 time, as the value of a datetime-local input: "2026-12-24T10:00". "" for none. */
-export function dateTimeInputValue(iso: string | null): string {
-  return iso ? local(iso).toPlainDateTime().toString({ smallestUnit: "minute" }) : "";
+/** The local time of a point in time, as the value of a datetime-local input: "2026-12-24T10:00". "" for none. */
+export function dateTimeInputValue(time: Temporal.Instant | null): string {
+  return time ? local(time).toPlainDateTime().toString({ smallestUnit: "minute" }) : "";
 }
 
 /** The reverse of dateTimeInputValue: the text is a wall-clock time in the user's time zone */
-export const fromDateTimeInput = (text: string): string =>
-  toIso(Temporal.PlainDateTime.from(text).toZonedDateTime(zone()));
+export const fromDateTimeInput = (text: string): Temporal.Instant =>
+  Temporal.PlainDateTime.from(text).toZonedDateTime(zone()).toInstant();

@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
-import { monthRange, rangeFromToday } from "../dates";
-import type {GroupTasksResponse, RepeatInterval, Scope, SubtaskData, TaskData} from "../types";
+import type { Temporal } from "temporal-polyfill";
+import { monthRange, parseTime, rangeFromToday } from "../dates";
+import type {GroupTasksResponse, RepeatInterval, Scope, SubtaskData, TaskData, TaskJson} from "../types";
 
-/** What can be changed in a task. assignee is a username, null for nobody; dueDate is ISO 8601, null for none. */
+/** What can be changed in a task. assignee is a username, null for nobody; dueDate is null for none. */
 export interface TaskChanges {
   status?: TaskData["status"];
   assignee?: string | null;
-  dueDate?: string | null;
+  dueDate?: Temporal.Instant | null;
 }
 
 /** What can be changed in a subtask. assignee is a username, null for nobody. */
@@ -16,6 +17,13 @@ export type SubtaskChanges = Partial<Pick<SubtaskData, "title" | "done" | "assig
 /** How far ahead the flow view looks */
 export const FLOW_MONTHS = 3;
 export const FLOW_MAX_TASKS = 50;
+
+/** A task from the server, with its times parsed */
+export const parseTask = (json: TaskJson): TaskData => ({
+  ...json,
+  dueDate: parseTime(json.dueDate),
+  seriesEndsAt: parseTime(json.seriesEndsAt),
+});
 
 /** Which tasks to fetch: a month (offset: months from now, 0 is this month), or the flow: today and on, plus what is overdue */
 export type TaskWindow = { flow: false; offset: number } | { flow: true };
@@ -42,7 +50,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     api<GroupTasksResponse>(`/api/groups/${groupId}/tasks/?${query}`, { token })
       .then((data) => {
         if (stale) return;
-        setTasks(data.tasks);
+        setTasks(data.tasks.map(parseTask));
         setError("");
       })
       .catch((err) => !stale && setError(errorText(err)));
@@ -53,6 +61,8 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
 
   const reload = () => setReloads((n) => n + 1);
   const taskUrl = (task: TaskData) => `/api/groups/${groupId}/tasks/${task.id}/`;
+  /** A request that answers with a task */
+  const taskApi = (path: string, options: Parameters<typeof api>[1]) => api<TaskJson>(path, options).then(parseTask);
   // seriesId and occurrenceAt identify an occurrence of a recurring task
   const slot = (task: TaskData) => ({ seriesId: task.seriesId, occurrenceAt: task.occurrenceAt });
 
@@ -75,13 +85,14 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     }
   }
 
-  async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: string | null): Promise<TaskData | null> {
+  async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: Temporal.Instant | null): Promise<TaskData | null> {
     let first: TaskData | null = null;
     await send(
-      () => api<{ task: TaskData }>(`${taskUrl(task)}repeat/`, { token, method: "POST", body: { ...every, endsAt } }),
-      (saved) => {
-        first = saved.task;
-        replace(task.id, () => saved.task); // so it stays open and in place while the list is fetched again
+      () => api<{ task: TaskJson }>(`${taskUrl(task)}repeat/`, { token, method: "POST", body: { ...every, endsAt } }),
+      (answer) => {
+        const saved = parseTask(answer.task);
+        first = saved;
+        replace(task.id, () => saved); // so it stays open and in place while the list is fetched again
         reload(); // the next occurrences
       },
     );
@@ -92,7 +103,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
   function update(task: TaskData, changes: TaskChanges): Promise<boolean> {
     replace(task.id, (t) => ({ ...t, ...changes }));
     return send(
-      () => api<TaskData>(taskUrl(task), { token, method: "PATCH", body: { ...changes, ...slot(task) } }),
+      () => taskApi(taskUrl(task), { token, method: "PATCH", body: { ...changes, ...slot(task) } }),
       (saved) => {
         replace(task.id, () => saved);
         // A new date can move the task to another place in the list, or another month
@@ -102,7 +113,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     );
   }
 
-  function setSeriesEnd(task: TaskData, endsAt: string | null): Promise<boolean> {
+  function setSeriesEnd(task: TaskData, endsAt: Temporal.Instant | null): Promise<boolean> {
     const before = tasks;
     setTasks((list) => list?.map((t) => (t.seriesId === task.seriesId ? { ...t, seriesEndsAt: endsAt } : t)) ?? null);
     return send(
@@ -119,7 +130,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
   async function updateSeries(task: TaskData, changes: TaskChanges, scope: Scope): Promise<TaskData | null> {
     let result: TaskData | null = null;
     await send(
-      () => api<TaskData>(taskUrl(task), { token, method: "PATCH", body: { ...changes, scope, ...slot(task) } }),
+      () => taskApi(taskUrl(task), { token, method: "PATCH", body: { ...changes, scope, ...slot(task) } }),
       (saved) => {
         result = saved;
         replace(task.id, () => saved); // stays open while the list is fetched again
@@ -152,7 +163,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
   const addSubtask = (task: TaskData, title: string) =>
     send(
       // An occurrence of a recurring task is stored by this, and keeps its id
-      () => api<TaskData>(`${taskUrl(task)}subtasks/`, { token, method: "POST", body: { title, ...slot(task) } }),
+      () => taskApi(`${taskUrl(task)}subtasks/`, { token, method: "POST", body: { title, ...slot(task) } }),
       (saved) => replace(task.id, () => saved),
     );
 
@@ -172,14 +183,14 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     changeSubtasks(
       task,
       task.subtasks.map((s) => (s.id === subtask.id ? { ...s, ...changes } : s)),
-      () => api<TaskData>(subtaskUrl(task, subtask), { token, method: "PATCH", body: changes }),
+      () => taskApi(subtaskUrl(task, subtask), { token, method: "PATCH", body: changes }),
     );
 
   const removeSubtask = (task: TaskData, subtask: SubtaskData) =>
     changeSubtasks(
       task,
       task.subtasks.filter((s) => s.id !== subtask.id),
-      () => api<TaskData>(subtaskUrl(task, subtask), { token, method: "DELETE" }),
+      () => taskApi(subtaskUrl(task, subtask), { token, method: "DELETE" }),
     );
 
   return {

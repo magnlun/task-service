@@ -1,5 +1,6 @@
 import {useNavigate, useParams, useSearch} from "@tanstack/react-router";
 import {useState} from "react";
+import type {Temporal} from "temporal-polyfill";
 import {monthParam, offsetFromMonthParam, offsetOfDate} from "../dates";
 import {TaskChanges, useGroupTasks} from "../hooks/useGroupTasks";
 import type {Group, RepeatInterval, Scope, Settings, TaskData} from "../types";
@@ -53,7 +54,7 @@ export default function GroupView({ token, group, settings, onChooseView, refres
      * Show a task. month: show the month of this due date (in the month view). replace: instead of the address
      * in the history, for when the open task got a new id.
      */
-    const openTask = (id: string, { month, replace = false }: { month?: string | null; replace?: boolean } = {}) =>
+    const openTask = (id: string, { month, replace = false }: { month?: Temporal.Instant | null; replace?: boolean } = {}) =>
         void navigate({
             to: "/groups/$groupId/tasks/$taskId",
             params: { ...params, taskId: id },
@@ -94,12 +95,12 @@ export default function GroupView({ token, group, settings, onChooseView, refres
     }
 
     /** Set the date, and show the month it is in if that is another one */
-    async function changeDue(task: TaskData, due: string | null) {
+    async function changeDue(task: TaskData, due: Temporal.Instant | null) {
         const saved = await list.update(task, { dueDate: due });
         if (saved && due && view === "month") openTask(task.id, { month: due });
     }
 
-    async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: string | null): Promise<boolean> {
+    async function makeRecurring(task: TaskData, every: RepeatInterval, endsAt: Temporal.Instant | null): Promise<boolean> {
         const first = await list.makeRecurring(task, every, endsAt);
         if (first) openTask(first.id, { replace: true });
         return first !== null;

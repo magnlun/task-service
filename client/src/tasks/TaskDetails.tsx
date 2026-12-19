@@ -1,4 +1,5 @@
 import {describeRule} from "../recurrence";
+import type { Temporal } from "temporal-polyfill";
 import type {RepeatInterval, SubtaskData, TaskData} from "../types";
 import DateTimePicker from "../ui/DateTimePicker";
 import DetailRow from "../ui/DetailRow";
@@ -19,11 +20,11 @@ interface Props {
     members: string[] | null;
     onToggle: () => void;
     /** null: nobody is responsible */
-    onDueChange: (due: string | null) => void;
-    /** Make the task recurring, ending at endsAt (ISO 8601) or never. Resolves to true if it was saved. */
-    onMakeRecurring: (every: RepeatInterval, endsAt: string | null) => Promise<boolean>;
-    /** Set when the recurring task ends (ISO 8601), or null for never */
-    onSeriesEnd: (endsAt: string | null) => void;
+    onDueChange: (due: Temporal.Instant | null) => void;
+    /** Make the task recurring, ending at endsAt or never. Resolves to true if it was saved. */
+    onMakeRecurring: (every: RepeatInterval, endsAt: Temporal.Instant | null) => Promise<boolean>;
+    /** Set when the recurring task ends, or null for never */
+    onSeriesEnd: (endsAt: Temporal.Instant | null) => void;
     onDelete: () => void;
     /** Resolves to true if it was saved */
     onAddSubtask: (title: string) => Promise<boolean>;

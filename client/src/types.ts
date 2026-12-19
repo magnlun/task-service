@@ -1,3 +1,5 @@
+import type { Temporal } from "temporal-polyfill";
+
 /** Every WebSocket message. P is the payload type, T the literal message type(s). */
 export interface Envelope<P = Record<string, unknown>, T extends string = string> {
     type: T;
@@ -28,7 +30,7 @@ export interface TaskData {
     id: string;
     title: string;
     status: "todo" | "done";
-    dueDate: string | null;
+    dueDate: Temporal.Instant | null;
     seriesId: string | null;
     occurrenceAt: string | null;
     isCancelled: boolean;
@@ -36,10 +38,16 @@ export interface TaskData {
     assignee: string | null;
     /** The recurrence rule of the series, if the task belongs to one */
     rrule: string | null;
-    seriesEndsAt: string | null;
+    seriesEndsAt: Temporal.Instant | null;
     /** The steps of this task, in order. A calculated occurrence of a series has none until one is added. */
     subtasks: SubtaskData[];
 }
+
+/** A task as the server sends it, with its times as ISO 8601 strings. parseTask makes a TaskData of it. */
+export type TaskJson = Omit<TaskData, "dueDate" | "seriesEndsAt"> & {
+    dueDate: string | null;
+    seriesEndsAt: string | null;
+};
 
 export interface SubtaskData {
     id: string;
@@ -59,7 +67,7 @@ export interface SeriesData {
 }
 
 export type GroupTaskEvent = Envelope<
-    { groupId: string; data: TaskData; actor: string | null },
+    { groupId: string; data: TaskJson; actor: string | null },
     "group.task.created" | "group.task.updated" | "group.task.deleted"
 >;
 export type GroupSeriesEvent = Envelope<
@@ -89,7 +97,7 @@ export type ServerMessage =
 export interface GroupTasksResponse {
     start: string;
     end: string;
-    tasks: TaskData[];
+    tasks: TaskJson[];
 }
 
 export interface Member {

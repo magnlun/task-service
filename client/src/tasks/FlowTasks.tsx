@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {FLOW_MAX_TASKS, type useGroupTasks} from "../hooks/useGroupTasks";
-import { compareTimes } from "../dates";
+import { Temporal } from "temporal-polyfill";
 import Button from "../ui/Button";
 import Message from "../ui/Message";
 import Muted from "../ui/Muted";
@@ -25,7 +25,7 @@ export default function FlowTasks({ list, selectedId, onOpen, showDone, onShowDo
     const undated = shown.filter((t) => !t.dueDate);
     const allDated = shown
         .filter((t) => t.dueDate)
-        .sort((a, b) => compareTimes(a.dueDate!, b.dueDate!));
+        .sort((a, b) => Temporal.Instant.compare(a.dueDate!, b.dueDate!));
     // Overdue tasks sort first, so they always count towards the limit
     const dated = allDated.slice(0, FLOW_MAX_TASKS);
     const hidden = allDated.length - dated.length;

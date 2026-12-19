@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import type { Temporal } from "temporal-polyfill";
 import { dateTimeInputValue as toInputValue, fromDateTimeInput } from "../dates";
 
 interface Props {
   /** Names the field for screen readers */
   label: string;
-  /** An ISO 8601 time, or null for no date */
-  value: string | null;
-  /** Called with an ISO 8601 time, or null when the date is removed (see `clearable`) */
-  onChange: (value: string | null) => void;
+  /** The point in time shown, or null for no date */
+  value: Temporal.Instant | null;
+  /** Called with the new point in time, or null when the date is removed (see `clearable`) */
+  onChange: (value: Temporal.Instant | null) => void;
   /** Show a button that removes the date */
   clearable?: boolean;
   disabled?: boolean;
@@ -22,16 +23,18 @@ const SETTLE_MS = 700;
  * so the change is reported when the user pauses, leaves the field or presses Enter.
  */
 export default function DateTimePicker({ label, value, onChange, clearable = false, disabled, className = "" }: Props) {
-  const [draft, setDraft] = useState(toInputValue(value));
+  const shown = toInputValue(value);
+  const [draft, setDraft] = useState(shown);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Follow the value when it changes from outside: another task was opened, or it was saved
-  useEffect(() => setDraft(toInputValue(value)), [value]);
+  // Follow the value when it changes from outside: another task was opened, or it was saved. Keyed on the text,
+  // since every reload makes a new Instant: a refresh with the same time must not throw away what is being typed.
+  useEffect(() => setDraft(shown), [shown]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function commit(text: string) {
     clearTimeout(timer.current);
-    if (!text || text === toInputValue(value)) return; // empty means the field is half typed
+    if (!text || text === shown) return; // empty means the field is half typed
     onChange(fromDateTimeInput(text));
   }
 
