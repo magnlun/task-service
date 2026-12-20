@@ -46,7 +46,7 @@ export default function DetailPanel({ open, onClose, children, onAssign, onDueDa
           <DueDateButton
             value={ task?.dueDate ?? null }
             label={ "Deadline" }
-            onChange={ (date) => onDueDateChange(date ? date.toZonedDateTime("Europe/Stockholm").toInstant() : null) }
+            onChange={ onDueDateChange }
           />
           <AssigneeButton
             value={ task?.assignee ?? null }

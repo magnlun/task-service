@@ -1,12 +1,13 @@
 import { Temporal } from "temporal-polyfill";
+import {TemporalTimezone} from "@base-ui/react/internals/temporal";
 
 /*
  * All date handling goes through Temporal. A point in time is a Temporal.Instant; it goes to the server as an
  * ISO 8601 string ("2026-12-24T09:00:00Z") by itself, through toJSON. The user sees and types wall-clock times
  * in their own time zone.
  */
-
 const zone = () => Temporal.Now.timeZoneId();
+
 const thisMonth = () => Temporal.Now.plainDateISO().toPlainYearMonth();
 
 /** A point in time as the user's local wall-clock time */
@@ -14,6 +15,10 @@ const local = (time: Temporal.Instant) => time.toZonedDateTimeISO(zone());
 
 /** A ZonedDateTime as an ISO 8601 instant, for a query string */
 const toIso = (time: Temporal.ZonedDateTime) => time.toInstant().toString();
+
+/** A ZonedDateTime as an ISO 8601 instant, for a query string */
+export const toInstant = (time: Temporal.PlainDateTime) => time.toZonedDateTime(zone())
+    .toInstant();
 
 /** Months from this month to `month`: 0 for this month */
 const monthsFromNow = (month: Temporal.PlainYearMonth) =>

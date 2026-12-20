@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.2",
+    "@base-ui/react": "^1.10.0",
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.2.0",
     "@tanstack/react-router": "^1.171.0",

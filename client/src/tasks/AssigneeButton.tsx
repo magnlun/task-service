@@ -2,6 +2,8 @@ import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headless
 import { UserIcon } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { assignableNames } from "../hooks/useMembers";
+import Tooltip from "../ui/Tooltip";
+import RoundButton from "./CircleButton";
 
 interface Props {
     /** A username, or null for nobody */
@@ -17,17 +19,14 @@ const NOBODY = "";
 
 /** Who does a subtask: a small round button with their initial, and a list of the members. */
 export default function AssigneeButton({ value, members, label, onChange }: Props) {
+    let title = value ? `Ansvarig: ${ value }` : "Välj ansvarig";
     return (
         <Listbox value={ value ?? NOBODY } onChange={ (name: string) => onChange(name || null) }
                  disabled={ members === null }>
-            <ListboxButton
-                aria-label={ `Ansvarig för ${ label }: ${ value ?? "ingen" }` }
-                title={ value ? `Ansvarig: ${ value }` : "Välj ansvarig" }
-                className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium text-gray-400 outline-1 -outline-offset-1 outline-gray-300 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-indigo-600 data-disabled:opacity-50 dark:outline-white/10 dark:hover:text-white data-[assigned]:bg-indigo-50 data-[assigned]:text-indigo-700 data-[assigned]:outline-indigo-200 dark:data-[assigned]:bg-indigo-500/20 dark:data-[assigned]:text-indigo-300 dark:data-[assigned]:outline-indigo-400/30"
-                data-assigned={ value ? "" : undefined }
-            >
+            <RoundButton as={ ListboxButton } tooltip={ title } filled={ !!value }
+                         aria-label={ `Ansvarig för ${ label }: ${ value ?? "ingen" }` }>
                 { value ? value.charAt(0).toUpperCase() : <UserIcon aria-hidden="true" className="size-4"/> }
-            </ListboxButton>
+            </RoundButton>
             <ListboxOptions
                 anchor="bottom end"
                 transition
