@@ -80,8 +80,9 @@ function Calendar({ selected, onSelect, withTime = false, onDone }: CalendarProp
     const offset = view.dayOfWeek - 1; // dayOfWeek is 1 (Monday) to 7 (Sunday)
     const days = Array.from({ length: 42 }, (_, i) => view.add({ days: i - offset }));
 
-    const pick = (d: Temporal.Instant) => {
-        onSelect(d);
+    const pick = (d: Temporal.PlainDateTime) => {
+        onSelect(toInstant(d));
+        setTime(d.toPlainTime())
         if (!withTime) onDone?.();
     };
 
@@ -126,7 +127,7 @@ function Calendar({ selected, onSelect, withTime = false, onDone }: CalendarProp
                         <button
                             key={ d.toString() }
                             type="button"
-                            onClick={ () => pick(toInstant(d.toPlainDateTime(time))) }
+                            onClick={ () => pick(d.toPlainDateTime(time)) }
                             aria-label={ formatLong(d) }
                             aria-pressed={ isSelected }
                             className={ [
@@ -159,7 +160,7 @@ function Calendar({ selected, onSelect, withTime = false, onDone }: CalendarProp
             ) }
 
             <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2 dark:border-white/10">
-                <button type="button" onClick={ () => pick(toInstant(today.toPlainDateTime(Temporal.Now.plainTimeISO()))) }
+                <button type="button" onClick={ () => pick(today.toPlainDateTime(Temporal.Now.plainTimeISO())) }
                         className="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
                     Nu
                 </button>
