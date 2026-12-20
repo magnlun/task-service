@@ -12,6 +12,7 @@ export class NotFoundError extends ApiError {
   constructor(
     public status: number,
     message: string,
+    public body: unknown = null
   ) {
     super(status, message);
   }
@@ -42,7 +43,7 @@ export async function api<T = void>(path: string, { token, method = "GET", body 
   });
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
-  if (res.status === 404) throw new NotFoundError(res.status, describe(data, res.status));
+  if (res.status === 404) throw new NotFoundError(res.status, describe(data, res.status), data);
   if (!res.ok) throw new ApiError(res.status, describe(data, res.status), data);
   return data as T;
 }

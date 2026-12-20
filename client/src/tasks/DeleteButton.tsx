@@ -1,6 +1,6 @@
 
 import {TrashIcon} from "@heroicons/react/24/outline";
-import RoundButton from "./CircleButton";
+import RoundButton from "../ui/CircleButton";
 
 interface Props {
     onClick: () => void;

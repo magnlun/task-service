@@ -18,6 +18,9 @@ import TaskDetails from "../tasks/TaskDetails";
 import ViewSwitch, {type View} from "../tasks/ViewSwitch";
 import {DEFAULTS} from "../hooks/useSettings";
 import {DeleteScopeDialog, EditScopeDialog} from "../tasks/SeriesDialogs";
+import RoundButton from "../ui/CircleButton";
+import {TrashIcon, UserPlusIcon} from "@heroicons/react/24/outline";
+import {AddPersonButton} from "./AddPersonButton";
 
 interface Props {
     token: string;
@@ -120,6 +123,7 @@ export default function GroupView({ token, group, settings, onChooseView, refres
         <section className="space-y-6">
             <div className="space-y-2">
                 <GroupHeader name={ group.name }>
+                    <AddPersonButton addPerson={reload} groupId={group.id} token={ token } />
                     { members !== null && (
                         <LeaveOrDeleteButton
                             token={ token }
@@ -131,7 +135,6 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                     ) }
                 </GroupHeader>
                 <MemberList members={ members }/>
-                <InviteForm token={ token } groupId={ group.id } onInvited={ reload }/>
                 <Message text={ actionError || membersError }/>
             </div>
             <NewTask token={ token } groupId={ group.id } onCreated={ () => setCreatedCount((n) => n + 1) }/>
@@ -159,7 +162,6 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                         members={ members }
                         onToggle={ () => list.toggleDone(selected) }
                         onMakeRecurring={ (every, endsAt) => makeRecurring(selected, every, endsAt) }
-                        onDelete={ () => (selected.seriesId ? setPendingDelete(selected) : void deleteTask(selected)) }
                         onSeriesEnd={ (endsAt) => void list.setSeriesEnd(selected, endsAt) }
                         onAddSubtask={ (title) => list.addSubtask(selected, title) }
                         onChangeSubtask={ (subtask, changes) => void list.updateSubtask(selected, subtask, changes) }

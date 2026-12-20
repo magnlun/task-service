@@ -1,6 +1,7 @@
 import { api, errorText } from "../api";
 import type { Group } from "../types";
-import Button from "../ui/Button";
+import RoundButton from "../ui/CircleButton";
+import {ArrowRightStartOnRectangleIcon, TrashIcon} from "@heroicons/react/24/outline";
 
 interface Props {
   token: string;
@@ -29,10 +30,14 @@ export default function LeaveOrDeleteButton({ token, group, alone, onGone, onErr
   }
 
   return alone ? (
-    <Button variant="danger" onClick={run}>
-      Ta bort grupp
-    </Button>
+      <RoundButton tone="danger" tooltip="Ta bort grupp" aria-label={ `Ta bort uppgift` }
+                   onClick={ run }>
+        <TrashIcon aria-hidden="true" className="size-4"/>
+      </RoundButton>
   ) : (
-    <Button onClick={run}>Lämna grupp</Button>
+      <RoundButton tone="danger" tooltip="Lämna gruppen" aria-label={ `Lämna gruppen ${group.name}` }
+                   onClick={ run }>
+        <ArrowRightStartOnRectangleIcon aria-hidden="true" className="size-4"/>
+      </RoundButton>
   );
 }
