@@ -16,6 +16,7 @@ INSTALLED_APPS = [
     "channels",
     "realtime.apps.RealtimeConfig",
     "tasks.apps.TasksConfig",
+    "mcpserver.apps.McpServerConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -58,7 +59,8 @@ AUTH_PASSWORD_VALIDATORS = [
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["realtime.auth.PushingTokenAuthentication"],
     "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour",
-                               "add_member": "30/hour", "confirm": "20/hour", "confirm_resend": "5/hour"},
+                               "add_member": "30/hour", "confirm": "20/hour", "confirm_resend": "5/hour",
+                               "oauth_register": "20/hour", "oauth_token": "30/min"},
 }
 REST_KNOX = {
     "TOKEN_TTL": timedelta(hours=12),

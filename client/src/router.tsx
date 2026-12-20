@@ -28,13 +28,15 @@ const groupRoute = createRoute({
 // Has no component of its own: GroupPage reads the taskId and shows the details panel
 const taskRoute = createRoute({ getParentRoute: () => groupRoute, path: "tasks/$taskId" });
 
+// An MCP client signing in (OAuth). No component of its own: Root shows the login, then auth/Authorize.
+const authorizeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/authorize" });
 const forgotRoute = createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password" });
 const resetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/reset-password/$uid/$token" });
 // The link in the mail that confirms an email address. Root shows it, logged in or not.
 const confirmRoute = createRoute({ getParentRoute: () => rootRoute, path: "/confirm-email/$uid/$token" });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, settingsRoute, loginRoute, registerRoute, forgotRoute, resetRoute, confirmRoute, groupRoute.addChildren([taskRoute])]),
+  routeTree: rootRoute.addChildren([indexRoute, settingsRoute, loginRoute, registerRoute, forgotRoute, authorizeRoute, resetRoute, confirmRoute, groupRoute.addChildren([taskRoute])]),
   defaultNotFoundComponent: () => <Muted>Sidan finns inte.</Muted>,
 
 });

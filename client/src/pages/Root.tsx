@@ -3,6 +3,7 @@ import {useEffect} from "react";
 import {useAuth} from "../hooks/useAuth";
 import {useLiveSession} from "../hooks/useLiveSession";
 import AuthPage from "../auth/AuthPage";
+import Authorize from "../auth/Authorize";
 import ConnectingScreen from "../shell/ConnectingScreen";
 import SignedIn from "../shell/SignedIn";
 
@@ -47,6 +48,8 @@ export default function Root() {
             />
         );
     }
+    // An MCP client signing in: the login above, then only the question whether it may (not the app)
+    if (path === "/authorize") return <Authorize token={ auth.token } username={ auth.username } onSwitchUser={ auth.logout }/>;
     if (!live.hasConnected) return <ConnectingScreen onCancel={ auth.logout }/>;
     return <SignedIn token={ auth.token } username={ auth.username } live={ live } onLogout={ auth.logout }
                      onRenamed={ auth.rename }/>;

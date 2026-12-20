@@ -8,6 +8,8 @@ export default defineConfig({
     proxy: {
       "/api": "http://localhost:8000",
       "/ws": { target: "ws://localhost:8000", ws: true },
+      "/mcp": "http://localhost:8000",
+      "/.well-known/oauth-": "http://localhost:8000",
     },
   },
 });

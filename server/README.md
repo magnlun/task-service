@@ -151,3 +151,26 @@ Varje uppgift har "subtasks": [{"id","title","done","assignee"}] i ordning. Alla
 Alla tre svarar med hela uppgiften, och andra medlemmar får group.task.updated.
 Uppgiftens egen status ändras inte när alla deluppgifter är klara.
 Deluppgifterna följer med när en serie flyttas eller delas, och när en uppgift görs återkommande.
+
+## MCP-server (för AI-klienter)
+POST /mcp/ talar Model Context Protocol (Streamable HTTP, tillståndslös: ett JSON-RPC-meddelande per anrop och
+svar som vanlig JSON, ingen SSE). Koden finns i mcpserver/. Allt en inloggad användare kan göra i appen finns som
+verktyg: grupper och medlemmar, uppgifter (även förekomster av återkommande), deluppgifter, inställningar och konto.
+Varje verktyg anropar samma REST-vy som appen, som samma användare, så behörigheter, validering, throttling,
+notiser till andra medlemmar och `actor` blir desamma. Inloggning, registrering, lösenord, e-postbekräftelse och
+koppling av Microsoft/Google finns inte: de kräver en person i en webbläsare.
+- Inloggning (mcpserver/oauth.py): OAuth 2.1 med PKCE enligt MCP-specifikationen. Klienten behöver bara adressen:
+  `claude mcp add --transport http uppgifter https://<domän>/mcp`. Utan token svarar /mcp 401 med en länk till
+  /.well-known/oauth-protected-resource/mcp, som pekar på /.well-known/oauth-authorization-server. Klienten
+  registrerar sig själv (POST /api/oauth/register/, RFC 7591, bara publika klienter) och öppnar webbläsaren på
+  appens sida /authorize. Där loggar användaren in precis som i appen (lösenord, Microsoft, Google) och godkänner
+  klienten. Sidan hämtar och godkänner via GET/POST /api/oauth/authorize/ (med appens token), och webbläsaren går
+  tillbaka till klienten med en kod som byts mot en token på POST /api/oauth/token/.
+- Token är en vanlig session, som en enhet: följer användarens sessionslängd, förnyas när den används och avslutas
+  med "logga ut överallt". Ingen refresh token: när den har gått ut loggar klienten in igen (ett klick om man
+  fortfarande är inloggad i appen). Kräver att SITE_URL är adressen användarna öppnar appen på (i utveckling
+  t.ex. http://localhost:5173, där Vite skickar /mcp och /.well-known/oauth-* vidare).
+- Utan webbläsare: `python manage.py mcp_token <användarnamn>` skriver ut en token, som skickas som
+  `Authorization: Bearer <token>` (eller `Token <token>`).
+- Caddyfile skickar /mcp* och /.well-known/oauth-* till servern. Registrerade klienter syns i admin.
+- Anrop med en Origin-header godtas bara från SITE_URL och CSRF_TRUSTED_ORIGINS (skydd mot DNS rebinding).
