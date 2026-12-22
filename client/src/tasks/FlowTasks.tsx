@@ -1,7 +1,6 @@
 import {useState} from "react";
 import {FLOW_MAX_TASKS, type useGroupTasks} from "../hooks/useGroupTasks";
 import { Temporal } from "temporal-polyfill";
-import Button from "../ui/Button";
 import Message from "../ui/Message";
 import Muted from "../ui/Muted";
 import TaskSection from "./TaskSection";
@@ -10,16 +9,15 @@ interface Props {
     list: ReturnType<typeof useGroupTasks>;
     selectedId: string | null;
     onOpen: (taskId: string) => void;
-    /** Whether finished tasks are shown (the user's setting) */
+    /** Whether finished tasks are shown (the user's setting; ShowDoneButton in the group header changes it) */
     showDone: boolean;
-    onShowDone: (show: boolean) => void;
 }
 
 /**
  * What there is to do: first the tasks without a date, then the dated ones, the most urgent first.
  * Overdue tasks come first among those. Done tasks are hidden unless asked for.
  */
-export default function FlowTasks({ list, selectedId, onOpen, showDone, onShowDone }: Props) {
+export default function FlowTasks({ list, selectedId, onOpen, showDone }: Props) {
     const { tasks, error, toggleDone } = list;
     const shown = tasks?.filter((t) => showDone || t.status !== "done") ?? [];
     const undated = shown.filter((t) => !t.dueDate);
@@ -32,11 +30,6 @@ export default function FlowTasks({ list, selectedId, onOpen, showDone, onShowDo
 
     return (
         <section>
-            <div className="mt-4 flex items-center justify-between gap-x-4">
-                <Button onClick={ () => onShowDone(!showDone) } aria-pressed={ showDone } className="shrink-0">
-                    { showDone ? "Dölj klara" : "Visa klara" }
-                </Button>
-            </div>
             <Message text={ error } className="mt-4"/>
             { tasks === null && !error && <Muted className="mt-4">Laddar…</Muted> }
             { tasks !== null && shown.length === 0 && <Muted className="mt-4">Inget att göra.</Muted> }

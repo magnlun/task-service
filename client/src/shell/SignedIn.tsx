@@ -21,7 +21,7 @@ interface Props {
 
 /** The layout when logged in: the group list on the left and the current page (the Outlet) in the middle */
 export default function SignedIn({ token, username, live, onLogout, onRenamed }: Props) {
-    const { groups, loaded, error, create } = useGroups(token, live.groupsVersion);
+    const { groups, loaded, error, create, rename } = useGroups(token, live.groupsVersion);
     const secondsLeft = useSecondsLeft(live.deadline);
     const selectedId = useParams({ strict: false }).groupId ?? null;
     const navigate = useNavigate();
@@ -44,7 +44,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed }:
 
     return (
         <SessionContext
-            value={ { token, groups, groupsLoaded: loaded, live, settings, settingsError, updateSettings, onRenamed } }>
+            value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, settings, settingsError, updateSettings, onRenamed } }>
             <AppShell
                 sidebar={
                     <Sidebar

@@ -7,7 +7,7 @@ import Muted from "../ui/Muted";
 /** The page at /groups/:groupId */
 export default function GroupPage() {
     const { groupId } = useParams({ from: "/groups/$groupId" });
-    const { token, groups, groupsLoaded, live, settings, updateSettings } = useSession();
+    const { token, groups, groupsLoaded, renameGroup, live, settings, updateSettings } = useSession();
     const navigate = useNavigate();
     const group = groups.find((g) => g.id === groupId);
 
@@ -45,6 +45,7 @@ export default function GroupPage() {
                 void navigate({ to: "/" });
             } }
             onShowDone={(show) => void updateSettings({ showDone: show })}
+            onRename={ (name) => renameGroup(group.id, name) }
         />
     );
 }

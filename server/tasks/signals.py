@@ -69,6 +69,13 @@ def series_deleted(sender, instance, **kwargs):
     notify(instance.group_id, "series.deleted", serialize_series(instance))
 
 
+@receiver(post_save, sender=TaskGroup)
+def group_saved(sender, instance, created, **kwargs):
+    """A rename, in the app or the admin. The members' group lists show the new name."""
+    if not created:  # a new group has no subscribers yet
+        notify(instance.pk, "group.updated", {"id": str(instance.pk), "name": instance.name})
+
+
 @receiver(post_delete, sender=TaskGroup)
 def group_deleted(sender, instance, **kwargs):
     notify(instance.pk, "group.deleted", {"id": str(instance.pk)})

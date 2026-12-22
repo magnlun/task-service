@@ -1,5 +1,6 @@
 import {useNavigate, useParams, useSearch} from "@tanstack/react-router";
 import {useState} from "react";
+import {errorText} from "../api";
 import type {Temporal} from "temporal-polyfill";
 import {monthParam, offsetFromMonthParam, offsetOfDate} from "../dates";
 import {TaskChanges, useGroupTasks} from "../hooks/useGroupTasks";
@@ -16,6 +17,7 @@ import Message from "../ui/Message";
 import NewTask from "../tasks/NewTask";
 import TaskDetails from "../tasks/TaskDetails";
 import ViewSwitch, {type View} from "../tasks/ViewSwitch";
+import ShowDoneButton from "../tasks/ShowDoneButton";
 import {DEFAULTS} from "../hooks/useSettings";
 import {DeleteScopeDialog, EditScopeDialog} from "../tasks/SeriesDialogs";
 import RoundButton from "../ui/CircleButton";
@@ -31,11 +33,13 @@ interface Props {
     onGone: (group: Group) => void;
     onChooseView: (view: View) => void;
     onShowDone: (show: boolean) => void;
+    /** Renames the group. Throws if the server says no. */
+    onRename: (name: string) => Promise<void>;
     settings: Settings | null;
 }
 
 /** Everything about one group in the main panel */
-export default function GroupView({ token, group, settings, onChooseView, refreshKey, onGone, onShowDone }: Props) {
+export default function GroupView({ token, group, settings, onChooseView, refreshKey, onGone, onShowDone, onRename }: Props) {
     const { members, error: membersError, reload } = useMembers(token, group.id, refreshKey);
     const [actionError, setActionError] = useState("");
     const [createdCount, setCreatedCount] = useState(0);
@@ -112,6 +116,17 @@ export default function GroupView({ token, group, settings, onChooseView, refres
         return first !== null;
     }
 
+    async function rename(name: string): Promise<boolean> {
+        try {
+            await onRename(name);
+            setActionError("");
+            return true;
+        } catch (err) {
+            setActionError(errorText(err));
+            return false;
+        }
+    }
+
     const changeView = (next: View) => {
         if (next !== settings?.defaultView) onChooseView(next); // the choice becomes the setting, so the address needs no mark
         void navigate({ to: "/groups/$groupId", params, search: {} });
@@ -122,7 +137,7 @@ export default function GroupView({ token, group, settings, onChooseView, refres
     return (
         <section className="space-y-6">
             <div className="space-y-2">
-                <GroupHeader name={ group.name }>
+                <GroupHeader name={ group.name } onRename={ rename }>
                     <AddPersonButton addPerson={reload} groupId={group.id} token={ token } />
                     { members !== null && (
                         <LeaveOrDeleteButton
@@ -133,15 +148,18 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                             onError={ setActionError }
                         />
                     ) }
+                    { view === "flow" && (
+                        <ShowDoneButton showDone={ settings?.showDone ?? DEFAULTS.showDone } onChange={ onShowDone }/>
+                    ) }
+                    <ViewSwitch view={ view } onChange={ changeView }/>
                 </GroupHeader>
                 <MemberList members={ members }/>
                 <Message text={ actionError || membersError }/>
             </div>
             <NewTask token={ token } groupId={ group.id } onCreated={ () => setCreatedCount((n) => n + 1) }/>
-            <ViewSwitch view={ view } onChange={ changeView }/>
             { view === "flow" ? (
                 <FlowTasks list={ list } selectedId={ selected?.id ?? null } onOpen={ toggleTask }
-                           showDone={ settings?.showDone ?? DEFAULTS.showDone } onShowDone={ onShowDone }/>
+                           showDone={ settings?.showDone ?? DEFAULTS.showDone }/>
             ) : (
                 <GroupTasks
                     list={ list }

@@ -7,6 +7,8 @@ export interface SessionContextValue {
   token: string;
   groups: Group[];
   groupsLoaded: boolean;
+  /** Renames a group. Throws if the server says no. */
+  renameGroup: (groupId: string, name: string) => Promise<void>;
   live: ReturnType<typeof useLiveSession>;
   /** null while loading */
   settings: Settings | null;

@@ -51,7 +51,7 @@ group.invited: {"groupId","name","invitedBy"}.
 - group.subscribe / group.unsubscribe {"groupId"}
 - task.list {"start","end","groupId"}
 Notiser: group.task.created|updated|deleted, group.series.created|updated|deleted
-och group.deleted. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
+group.updated (bytt namn, data {"id","name"}) och group.deleted. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
 `actor` är användarnamnet som gjorde ändringen (null om det inte skedde via API:t eller WebSocket,
 t.ex. i admin), så att en klient kan hoppa över notisen till den som själv gjorde ändringen.
 
@@ -80,6 +80,7 @@ Alla anrop utom registrering kräver "Authorization: Token <token>". Nycklar i c
   (add_member i DEFAULT_THROTTLE_RATES). Den inbjudna får WebSocket-meddelandet group.invited.
 - DELETE /api/groups/<id>/members/me/: lämna gruppen. Sista medlemmen får 409.
   Uppgifter man var ansvarig för i gruppen blir utan ansvarig.
+- PATCH /api/groups/<id>/ {"name"}: byt namn på gruppen (högst 200 tecken). Alla medlemmar får, och de får group.updated.
 - DELETE /api/groups/<id>/: ta bort gruppen med uppgifter och serier. Endast när man är
   ensam medlem (annars 409, lämna istället).
 - POST /api/groups/<id>/tasks/ {"title","dueDate","repeat","assignee"}: skapa uppgift.

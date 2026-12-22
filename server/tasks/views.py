@@ -96,9 +96,22 @@ class TaskGroupList(ActorMixin, generics.ListCreateAPIView):
 
 
 class GroupDetail(ActorMixin, APIView):
-    """DELETE /api/groups/<id>/ - only the last remaining member can delete a group."""
+    """PATCH /api/groups/<id>/ {"name"} renames the group: any member may. The members get group.updated.
+    DELETE /api/groups/<id>/ - only the last remaining member can delete a group."""
 
     permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, group_id):
+        group = member_group(request.user, group_id)
+        if not isinstance(request.data, dict):
+            raise ValidationError("Expected a JSON object")
+        name = request.data.get("name")
+        name = name.strip() if isinstance(name, str) else None
+        serializer = TaskGroupSerializer(group, data={"name": name}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        if name != group.name:  # saving the same name would tell everyone about nothing
+            serializer.save()
+        return Response(TaskGroupSerializer(group).data)
 
     def delete(self, request, group_id):
         with transaction.atomic():

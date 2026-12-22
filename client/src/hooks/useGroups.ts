@@ -35,5 +35,18 @@ export function useGroups(token: string, refreshKey: number) {
     }
   }
 
-  return { groups, loaded, error, create };
+  /** Renames a group: shown at once, undone if the server says no. Throws the server's answer then. */
+  async function rename(groupId: string, name: string) {
+    const before = groups;
+    setGroups((list) => list.map((g) => (g.id === groupId ? { ...g, name } : g)));
+    try {
+      await api<Group>(`/api/groups/${groupId}/`, { token, method: "PATCH", body: { name } });
+    } catch (err) {
+      setGroups(before);
+      throw err;
+    }
+    await load(); // the list is sorted by name
+  }
+
+  return { groups, loaded, error, create, rename };
 }

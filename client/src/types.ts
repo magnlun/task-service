@@ -79,7 +79,13 @@ export type GroupDeletedEvent = Envelope<{
     data: { id: string };
     actor: string | null
 }, "group.deleted">;
-export type GroupEvent = GroupTaskEvent | GroupSeriesEvent | GroupDeletedEvent;
+/** The group was renamed */
+export type GroupUpdatedEvent = Envelope<{
+    groupId: string;
+    data: { id: string; name: string };
+    actor: string | null
+}, "group.updated">;
+export type GroupEvent = GroupTaskEvent | GroupSeriesEvent | GroupDeletedEvent | GroupUpdatedEvent;
 
 export type GroupInvitedMessage = Envelope<{ groupId: string; name: string; invitedBy: string }, "group.invited">;
 

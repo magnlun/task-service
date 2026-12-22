@@ -120,3 +120,47 @@ class GroupApiTests(TransactionTestCase):
         too_long = {"start": now.isoformat(), "end": (now + timedelta(days=400)).isoformat()}
         self.assertEqual(self.client.get(url, too_long, headers=header(anna)).status_code, 400)
         self.assertEqual(self.client.get(url, {"start": "nonsense"}, headers=header(anna)).status_code, 400)
+
+
+class RenameTests(TransactionTestCase):
+    def setUp(self):
+        self.anna = get_user_model().objects.create_user("anna")
+        self.bo = get_user_model().objects.create_user("bo")
+        self.group = TaskGroup.objects.create(name="Home")
+        self.group.members.add(self.anna)
+        self.url = f"/api/groups/{self.group.pk}/"
+
+    def rename(self, name, user=None):
+        token = AuthToken.objects.create(user or self.anna)[1]
+        return self.client.patch(self.url, {"name": name}, content_type="application/json",
+                                 headers={"authorization": f"Token {token}"})
+
+    def test_member_renames(self):
+        res = self.rename("  Sommarstugan  ")
+        self.assertEqual(res.json(), {"id": str(self.group.pk), "name": "Sommarstugan"})
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.name, "Sommarstugan")
+
+    def test_refused(self):
+        for name in ("", "   ", None, "x" * 201):
+            self.assertEqual(self.rename(name).status_code, 400, name)
+        self.assertEqual(self.rename("Mitt", self.bo).status_code, 404)  # not a member: the group is invisible
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.name, "Home")
+
+    async def test_members_are_told(self):
+        _, token = await sync_to_async(AuthToken.objects.create)(self.anna)
+        ws = WebsocketCommunicator(application, "/ws/")
+        await ws.connect()
+
+        async def request(type_, payload):
+            await ws.send_json_to({"type": type_, "id": "1", "payload": payload})
+            return await ws.receive_json_from()
+
+        await request("auth", {"token": token})
+        await request("group.subscribe", {"groupId": str(self.group.pk)})
+        await sync_to_async(self.rename)("Stugan", self.anna)
+        msg = await ws.receive_json_from()
+        self.assertEqual(msg["type"], "group.updated")
+        self.assertEqual((msg["payload"]["data"]["name"], msg["payload"]["actor"]), ("Stugan", "anna"))
+        await ws.disconnect()

@@ -9,6 +9,7 @@ const ACTIONS: Record<GroupEvent["type"], { plain: string; by: (who: string) => 
   "group.series.updated": { plain: "Återkommande uppgift ändrad", by: (who) => `${who} ändrade en återkommande uppgift` },
   "group.series.deleted": { plain: "Återkommande uppgift borttagen", by: (who) => `${who} tog bort en återkommande uppgift` },
   "group.deleted": { plain: "Gruppen togs bort", by: (who) => `${who} tog bort gruppen` },
+  "group.updated": { plain: "Gruppen bytte namn", by: (who) => `${who} bytte namn på gruppen` },
 };
 
 export function registerServiceWorker() {

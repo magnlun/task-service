@@ -126,6 +126,10 @@ export function useLiveSession(token: string | null, options: Options) {
         setNotify([...notifyRef.current].filter((id) => id !== groupId));
         break;
       }
+      case "group.updated": // renamed: the group list shows the new name
+        setGroupsVersion((v) => v + 1);
+        if (wantsNotification(msg.payload.groupId, msg.payload.actor)) void notifyGroupEvent(msg).then(addLog);
+        break;
       case "group.task.created":
       case "group.task.updated":
       case "group.task.deleted":
