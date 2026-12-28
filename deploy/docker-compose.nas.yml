@@ -1,16 +1,17 @@
 services:
   server:
     image: nas.local:5050/server:latest
+    pull_policy: always
     restart: unless-stopped
     env_file: .env
-    environment:
-      SQLITE_PATH: /data/db.sqlite3
-    volumes:
-      - data:/data
+    extra_hosts:
+      - "nas.local:192.168.1.50" # your NAS's IP
     expose:
       - "8000"
+
   web:
     image: nas.local:5050/web:latest
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       - server
@@ -24,7 +25,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+
 volumes:
-  data:
   caddy_data:
   caddy_config:
