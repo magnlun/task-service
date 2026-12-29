@@ -13,13 +13,13 @@ from rest_framework.views import APIView
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
-from realtime import confirmation
+from realtime import confirmation, webpush
 from realtime.auth import expiry_for, push_expiry
 from realtime.casing import from_wire, to_wire
 from realtime.external import (
     NeedsEmail, NeedsLink, link, link_pending, read_pending, unlink, user_for, user_from_pending,
 )
-from realtime.models import SESSION_TTL, UserSettings, get_settings, session_ttl
+from realtime.models import SESSION_TTL, PushSubscription, UserSettings, get_settings, session_ttl
 from realtime.password_reset import send_reset_email, user_for_link
 from realtime.providers import SignInError, get_provider
 
@@ -207,6 +207,8 @@ class PasswordView(APIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password"])
         get_token_model().objects.filter(user=request.user).exclude(digest=request.auth.digest).delete()
+        # Also those of sessions that have expired, which are not deleted with their session
+        PushSubscription.objects.filter(user=request.user).exclude(session_digest=request.auth.digest).delete()
         return Response(status=204)
 
 
@@ -247,6 +249,50 @@ class SettingsView(APIView):
                 token.expiry = expiry
                 token.save(update_fields=["expiry"])
                 push_expiry(token)
+
+
+class PushKeysSerializer(serializers.Serializer):
+    p256dh = serializers.CharField(max_length=200)
+    auth = serializers.CharField(max_length=100)
+
+
+class PushSubscriptionSerializer(serializers.Serializer):
+    """What PushSubscription.toJSON() gives in the browser."""
+    endpoint = serializers.CharField(max_length=1000)
+    keys = PushKeysSerializer()
+
+    def validate_endpoint(self, value):
+        if not webpush.is_push_service(value):
+            raise serializers.ValidationError("Unknown push service.")
+        return value
+
+
+class PushView(APIView):
+    """/api/push/: web push notifications to this device.
+    GET -> {"publicKey"}, null if the server has web push switched off.
+    POST {"endpoint", "keys": {"p256dh", "auth"}} -> 204. Turns them on. A device belongs to whoever did it last.
+    DELETE {"endpoint"} -> 204. Turns them off."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response({"publicKey": webpush.public_key()})
+
+    def post(self, request):
+        serializer = PushSubscriptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        PushSubscription.objects.update_or_create(endpoint=data["endpoint"], defaults={
+            "user": request.user, **data["keys"], "session_digest": getattr(request.auth, "digest", ""),
+        })
+        return Response(status=204)
+
+    def delete(self, request):
+        endpoint = request.data.get("endpoint") if isinstance(request.data, dict) else None
+        if not isinstance(endpoint, str):
+            raise ValidationError({"endpoint": ["This field is required."]})
+        PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+        return Response(status=204)
 
 
 class ResetRequestThrottle(AnonRateThrottle):
@@ -305,6 +351,7 @@ class PasswordResetConfirmView(APIView):
         user.email_confirmed = True  # the link was mailed to the address, so it is the user's
         user.save(update_fields=["password", "email_confirmed"])
         get_token_model().objects.filter(user=user).delete()  # whoever had the old password is out too
+        PushSubscription.objects.filter(user=user).delete()
         return Response(status=204)
 
 

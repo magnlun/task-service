@@ -3,6 +3,8 @@ from django.db.models import Q
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_save
 from django.dispatch import receiver
 
+from realtime.webpush import push_group_event
+
 from .actor import current_actor
 from .events import publish_task, publish_to_group, serialize_series, serialize_task
 from .models import Subtask, Task, TaskGroup, TaskSeries
@@ -13,6 +15,7 @@ def notify(group_id, event, data):
     actor = current_actor()  # read now: the commit may happen after the request is over
     if group_id:
         transaction.on_commit(lambda: publish_to_group(group_id, event, data, actor))
+        transaction.on_commit(lambda: push_group_event(group_id, event, data, actor))
 
 
 @receiver(pre_save, sender=Task)

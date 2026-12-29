@@ -145,6 +145,17 @@ inloggningen inte bara på adressen (Microsofts adress är inte verifierad). /ap
 logga in på kontot och skickar sedan POST /api/account/identities/<provider>/ {"pending"} med den nya sessionen.
 pending är signerad och gäller i 15 minuter.
 
+## Notiser till installerade appar (web push)
+Kommer fram även när appen är stängd. På iPhone krävs iOS 16.4, https och att appen lagts till på hemskärmen.
+Koden finns i realtime/webpush.py. Mottagare är de som har klockan på för gruppen, utom den som gjorde ändringen.
+Inbjudningar skickas alltid.
+- Skapa en nyckel: python manage.py vapid_key. Lägg raden i .env (VAPID_PRIVATE_KEY). Tom = avstängt.
+  Byts nyckeln måste alla slå på notiserna igen.
+- VAPID_SUBJECT (valfritt): kontaktadress för Apple och Google, https://... eller mailto:... Standard: SITE_URL.
+- GET /api/push/ -> {"publicKey"}, null om avstängt.
+- POST /api/push/ {"endpoint","keys":{"p256dh","auth"}} -> 204: slå på för enheten. DELETE {"endpoint"} -> 204: slå av.
+- Utloggning och lösenordsbyte slår av notiserna. En session som bara går ut gör det inte.
+
 ## Deluppgifter (REST)
 Varje uppgift har "subtasks": [{"id","title","done","assignee"}] i ordning. Alla medlemmar i gruppen får ändra dem.
 - POST /api/groups/<id>/tasks/<task id>/subtasks/ {"title"}: lägg till sist (högst 100 per uppgift).

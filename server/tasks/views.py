@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from realtime.casing import from_wire, to_wire
 from realtime.push import send_to_user
+from realtime.webpush import push_invitation
 
 from . import services, subtasks
 from .actor import ActorMixin
@@ -156,6 +157,7 @@ class GroupMembers(ActorMixin, APIView):
             })
         except Exception:
             logger.exception("Could not push the invitation")
+        push_invitation(user, group, request.user.username)
         return Response({"username": user.username, "alreadyMember": False}, status=201)
 
 

@@ -8,6 +8,10 @@ import ConnectionBanner from "./ConnectionBanner";
 import AdminTools from "./AdminTools";
 import SessionWarning from "./SessionWarning";
 import Sidebar from "./Sidebar";
+import PushPrompt from "./PushPrompt";
+import {usePush} from "../hooks/usePush";
+import {askPermission} from "../notify";
+import {unsubscribe} from "../push";
 import {useSettings} from "../hooks/useSettings";
 import {useEffect, useState} from "react";
 
@@ -29,6 +33,23 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
     const navigate = useNavigate();
     const { settings, error: settingsError, update: updateSettings } = useSettings(token);
 
+    const push = usePush(token);
+
+    /** The bell of a group. Turning it on is a click, which is what asking for the permission needs. */
+    function toggleNotify(groupId: string) {
+        const on = !live.notifyIds.includes(groupId);
+        if (on && push.status === "off" && !push.declined) void push.enable();
+        else if (on && push.status === "unavailable") void askPermission();
+        live.setGroupNotify(groupId, on);
+    }
+
+    /** Someone who said yes to notifications but has no bell on would get none, so turn them on for every group */
+    function pushEnabled() {
+        if (live.notifyIds.length > 0 || settings?.notifyByDefault) return;
+        for (const group of groups) live.setGroupNotify(group.id, true);
+        void updateSettings({ notifyByDefault: true });
+    }
+
     function logout() {
         onLogout();
         void navigate({ to: "/" }); // the next user should not land in this user's group
@@ -36,6 +57,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
 
     function accountDeleted() {
         onForget();
+        void unsubscribe().catch(() => {}); // the server has forgotten this device with the account
         void navigate({ to: "/" });
     }
 
@@ -51,7 +73,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
 
     return (
         <SessionContext
-            value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, settings, settingsError, updateSettings, onRenamed, onAccountDeleted: accountDeleted } }>
+            value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, push, settings, settingsError, updateSettings, onRenamed, onAccountDeleted: accountDeleted } }>
             <AppShell
                 sidebar={
                     <Sidebar
@@ -62,12 +84,13 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
                         onCreateGroup={ create }
                         notifying={ live.notifyIds }
                         selectedId={ selectedId }
-                        onToggleNotify={ live.toggleNotify }
+                        onToggleNotify={ toggleNotify }
                         onDisconnect={ logout }
                     />
                 }
             >
                 { showBanner && <ConnectionBanner/> }
+                { loaded && settings && <PushPrompt push={ push } onEnabled={ pushEnabled }/> }
                 <SessionWarning secondsLeft={ secondsLeft }/>
                 <Outlet/>
                 { live.isAdmin && (

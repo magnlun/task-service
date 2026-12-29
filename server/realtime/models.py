@@ -85,3 +85,15 @@ def set_notify(user, group_id, on):
         GroupNotification.objects.get_or_create(user=user, group_id=group_id)
     else:
         GroupNotification.objects.filter(user=user, group_id=group_id).delete()
+
+
+class PushSubscription(models.Model):
+    """An installed app that gets web push notifications: one row per device. See webpush.py."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.CharField(max_length=1000, unique=True)  # the device's address at the push service
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    # The session that saved it. Logging that out ends the notifications, but they go on if it just expires.
+    session_digest = models.CharField(max_length=128, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

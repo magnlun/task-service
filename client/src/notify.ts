@@ -1,3 +1,4 @@
+import { currentSubscription } from "./push";
 import type { GroupEvent, GroupInvitedMessage } from "./types";
 
 /** What to say about each event: without a name (the change was not made through the app) and with one */
@@ -18,6 +19,15 @@ export function registerServiceWorker() {
   }
 }
 
+/** A click on a notification while the app is open: the service worker says which page to show */
+export function onNotificationClick(open: (url: string) => void) {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent<{ type?: string; url?: string } | null>) => {
+    if (e.data?.type === "open" && e.data.url) open(e.data.url);
+  });
+  navigator.serviceWorker.startMessages();
+}
+
 export function permissionState(): string {
   return "Notification" in window ? Notification.permission : "stöds inte";
 }
@@ -28,6 +38,12 @@ export async function askPermission(): Promise<string> {
     await Notification.requestPermission();
   }
   return permissionState();
+}
+
+/** For what the server also sends as web push: shown here only if this device does not get that. */
+async function showUnlessPushed(title: string, body: string): Promise<string> {
+  if (await currentSubscription().catch(() => null)) return `notis kommer som push: ${title}`;
+  return showNotification(title, body);
 }
 
 /** Returns a short description of what happened, for the log. */
@@ -53,10 +69,10 @@ export async function showNotification(title: string, body: string): Promise<str
 export function notifyGroupEvent(msg: GroupEvent): Promise<string> {
   const { data, actor } = msg.payload;
   const action = ACTIONS[msg.type];
-  return showNotification(actor ? action.by(actor) : action.plain, "title" in data ? data.title : "");
+  return showUnlessPushed(actor ? action.by(actor) : action.plain, "title" in data ? data.title : "");
 }
 
 export function notifyInvited(msg: GroupInvitedMessage): Promise<string> {
   const { invitedBy, name } = msg.payload;
-  return showNotification(invitedBy ? `${invitedBy} bjöd in dig` : "Du har bjudits in", name);
+  return showUnlessPushed(invitedBy ? `${invitedBy} bjöd in dig` : "Du har bjudits in", name);
 }

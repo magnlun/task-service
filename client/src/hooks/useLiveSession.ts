@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatNow, nowMs } from "../dates";
-import { askPermission, notifyGroupEvent, notifyInvited } from "../notify";
+import { notifyGroupEvent, notifyInvited } from "../notify";
 import type { Envelope, ServerMessage } from "../types";
 
 /** The server closes the socket with these when the token is missing, expired or revoked */
@@ -223,10 +223,8 @@ export function useLiveSession(token: string | null, options: Options) {
       },
       [sync],
     ),
-    /** Turn notifications for a group on or off */
-    toggleNotify(groupId: string) {
-      const on = !notifyRef.current.has(groupId);
-      if (on) void askPermission(); // needs a click, and this runs from one
+    /** Turn notifications for a group on or off. Getting the permission to show them is up to the caller. */
+    setGroupNotify(groupId: string, on: boolean) {
       send("notify.set", { groupId, on });
     },
     /** The user left or deleted the group */

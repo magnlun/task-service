@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, api, errorText } from "../api";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
+import { unsubscribe } from "../push";
 import { providerLabel, providers } from "../providers";
 
 type ExternalAnswer =
@@ -129,6 +130,7 @@ export function useAuth() {
   function logout() {
     const token = session?.token;
     forget();
+    void unsubscribe().catch(() => {}); // the next user of this device is asked again
     if (token) void api("/api/logout/", { token, method: "POST" }).catch(() => {}); // it expires anyway
   }
 

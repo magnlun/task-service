@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { useLiveSession } from "./hooks/useLiveSession";
+import type { usePush } from "./hooks/usePush";
 import type { Group, Settings } from "./types";
 
 /** What the pages under the signed-in layout need from it */
@@ -10,6 +11,7 @@ export interface SessionContextValue {
   /** Renames a group. Throws if the server says no. */
   renameGroup: (groupId: string, name: string) => Promise<void>;
   live: ReturnType<typeof useLiveSession>;
+  push: ReturnType<typeof usePush>;
   /** null while loading */
   settings: Settings | null;
   settingsError: string;

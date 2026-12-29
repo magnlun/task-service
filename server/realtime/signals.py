@@ -3,9 +3,10 @@ from channels.layers import get_channel_layer
 from django.db import transaction
 from django.db.models.signals import post_delete, m2m_changed
 from django.dispatch import receiver
+from django.utils import timezone
 from knox.models import AuthToken
 
-from realtime.models import GroupNotification, UserSettings
+from realtime.models import GroupNotification, PushSubscription, UserSettings
 from realtime.protocol import user_group
 from realtime.push import send_to_user
 from tasks.models import TaskGroup
@@ -18,6 +19,14 @@ def close_revoked_sessions(sender, instance, **kwargs):
     transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(
         group, {"type": "session.revoked", "digest": digest}
     ))
+
+
+@receiver(post_delete, sender=AuthToken)
+def forget_push_of_revoked_sessions(sender, instance, **kwargs):
+    """Logging out also ends the notifications to that device. Knox deletes expired sessions too: those keep them,
+    or a phone would go silent when the app has not been opened for a while."""
+    if instance.expiry is None or instance.expiry > timezone.now():
+        PushSubscription.objects.filter(session_digest=instance.digest).delete()
 
 
 @receiver(m2m_changed, sender=TaskGroup.members.through)

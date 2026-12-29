@@ -9,6 +9,7 @@ import Select from "../ui/Select";
 import type { View } from "../tasks/ViewSwitch";
 import Checkbox from "../ui/Checkbox";
 import AccountProviders from "../settings/AccountProviders";
+import PushSetting from "../settings/PushSetting";
 import DeleteAccount from "../settings/DeleteAccount";
 
 const SESSION_LENGTHS: { value: SessionLength; label: string }[] = [
@@ -25,7 +26,7 @@ const VIEWS: { value: View; label: string }[] = [
 
 /** The page at /settings */
 export default function SettingsPage() {
-    const { token, settings, settingsError, updateSettings, onRenamed, onAccountDeleted } = useSession();
+    const { token, push, settings, settingsError, updateSettings, onRenamed, onAccountDeleted } = useSession();
     const { account, loadError, saveProfile, changePassword, deleteAccount, linkProvider, unlinkProvider } = useAccount(token, onRenamed);
     if (!settings) return <Muted>Laddar…</Muted>;
 
@@ -69,6 +70,7 @@ export default function SettingsPage() {
             </label>
             <div>
                 <h2 className="text-sm/6 font-semibold">Notiser</h2>
+                <PushSetting push={push} />
                 <label className="mt-2 flex cursor-pointer items-center gap-x-2 text-sm/6">
                     <Checkbox checked={settings.notifyByDefault}
                               title={"Skicka notiser från nya grupper"}

@@ -99,5 +99,10 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Uppgifter <noreply@localhost>")
+# Notifications to installed apps (web push). Make a key with "python manage.py vapid_key". Empty = off.
+# With another key, everyone has to turn their notifications on again.
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+# Who the push services can contact about the messages: an https address or "mailto:someone@example.com"
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "") or SITE_URL
 APP_NAME = os.environ.get("APP_NAME", "Uppgifter")
 AUTH_USER_MODEL = "realtime.User"
