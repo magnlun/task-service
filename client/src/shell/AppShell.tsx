@@ -6,14 +6,16 @@ import { useIsDesktop } from "../hooks/useIsDesktop";
 
 /**
  * The base layout. On wide screens the sidebar is fixed on the left. On small screens it is a drawer
- * that slides in over the page from a top bar, and closes when a group is picked.
+ * that slides in over the page from a top bar, and closes when a group is picked. At / there is no page
+ * to go back to, so there the drawer is always open and cannot be closed.
  */
 export default function AppShell({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
     const desktop = useIsDesktop();
     const path = useRouterState({ select: (state) => state.location.pathname });
     // The drawer is open for the page it was opened on: going somewhere else closes it
     const [openOn, setOpenOn] = useState<string | null>(null);
-    const open = openOn === path;
+    const pinned = path === "/";
+    const open = pinned || openOn === path;
     const close = () => setOpenOn(null);
 
     useEffect(() => {
@@ -48,14 +50,16 @@ export default function AppShell({ sidebar, children }: { sidebar: ReactNode; ch
                 )}
             >
                 {sidebar}
-                <button
-                    type="button"
-                    onClick={close}
-                    className="absolute top-4 right-4 rounded-md p-1 text-gray-400 hover:text-gray-600 lg:hidden dark:hover:text-white"
-                >
-                    <span className="sr-only">Stäng menyn</span>
-                    <XMarkIcon aria-hidden="true" className="size-6" />
-                </button>
+                {!pinned && (
+                    <button
+                        type="button"
+                        onClick={close}
+                        className="absolute top-4 right-4 rounded-md p-1 text-gray-400 hover:text-gray-600 lg:hidden dark:hover:text-white"
+                    >
+                        <span className="sr-only">Stäng menyn</span>
+                        <XMarkIcon aria-hidden="true" className="size-6" />
+                    </button>
+                )}
             </aside>
 
             <main className="transition-[padding] duration-300 lg:pl-72 lg:has-[[data-detail-open=true]]:pr-96">
