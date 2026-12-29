@@ -9,6 +9,7 @@ import Select from "../ui/Select";
 import type { View } from "../tasks/ViewSwitch";
 import Checkbox from "../ui/Checkbox";
 import AccountProviders from "../settings/AccountProviders";
+import DeleteAccount from "../settings/DeleteAccount";
 
 const SESSION_LENGTHS: { value: SessionLength; label: string }[] = [
     { value: "12h", label: "12 timmar" },
@@ -24,8 +25,8 @@ const VIEWS: { value: View; label: string }[] = [
 
 /** The page at /settings */
 export default function SettingsPage() {
-    const { token, settings, settingsError, updateSettings, onRenamed } = useSession();
-    const { account, loadError, saveProfile, changePassword, linkProvider, unlinkProvider } = useAccount(token, onRenamed);
+    const { token, settings, settingsError, updateSettings, onRenamed, onAccountDeleted } = useSession();
+    const { account, loadError, saveProfile, changePassword, deleteAccount, linkProvider, unlinkProvider } = useAccount(token, onRenamed);
     if (!settings) return <Muted>Laddar…</Muted>;
 
     return (
@@ -76,6 +77,7 @@ export default function SettingsPage() {
                 </label>
                 <Muted className="mt-1">Gäller grupper du skapar eller blir inbjuden till härefter. Klockan i listan styr varje grupp.</Muted>
             </div>
+            {account && <DeleteAccount account={account} onDelete={deleteAccount} onDeleted={onAccountDeleted} />}
         </section>
     );
 }

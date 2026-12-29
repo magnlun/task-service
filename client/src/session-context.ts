@@ -16,6 +16,8 @@ export interface SessionContextValue {
   updateSettings: (changes: Partial<Settings>) => Promise<void>;
   /** After the username was changed: update what is shown and saved */
   onRenamed: (username: string) => void;
+  /** After the account was deleted: forget the session and go to the login page */
+  onAccountDeleted: () => void;
 }
 
 export const SessionContext = createContext<SessionContextValue | null>(null);

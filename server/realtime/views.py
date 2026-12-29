@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils import timezone
 from knox.models import get_token_model
 from knox.views import LoginView as KnoxLoginView
@@ -22,7 +23,9 @@ from realtime.models import SESSION_TTL, UserSettings, get_settings, session_ttl
 from realtime.password_reset import send_reset_email, user_for_link
 from realtime.providers import SignInError, get_provider
 
+from tasks.actor import acting_as
 from tasks.models import email_in_use
+from tasks.services import leave_all_groups
 
 User = get_user_model()
 
@@ -129,12 +132,22 @@ class AccountSerializer(serializers.ModelSerializer):
         return user.has_usable_password()
 
 
+class PasswordThrottle(UserRateThrottle):
+    scope = "password"  # the current password is checked here, so guessing it is limited
+
+
 class AccountView(APIView):
     """GET or PATCH /api/account/ -> {"username", "email", "pendingEmail", ...}. email may be "" (none).
 
     A new email is not used at once: it is pendingEmail until the link mailed to it is opened (see confirmation.py).
-    Sending the current email again cancels a pending change."""
+    Sending the current email again cancels a pending change.
+
+    DELETE {"password"} -> 204, or {"username"} for an account without a password. Deletes the account for good, and
+    the groups where the user is the only member. Other groups are left. Every session is logged out."""
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_throttles(self):
+        return [PasswordThrottle()] if self.request.method == "DELETE" else []
 
     def get(self, request):
         return Response(to_wire(AccountSerializer(request.user).data))
@@ -150,9 +163,17 @@ class AccountView(APIView):
             confirmation.change_email(user, email)
         return Response(to_wire(AccountSerializer(user).data))
 
-
-class PasswordThrottle(UserRateThrottle):
-    scope = "password"  # the current password is checked here, so guessing it is limited
+    def delete(self, request):
+        user = request.user
+        if user.has_usable_password():
+            if not user.check_password(_body(request, "password")):
+                raise ValidationError({"password": ["Fel lösenord."]})
+        elif _body(request, "username") != user.username:
+            raise ValidationError({"username": ["Fel användarnamn."]})
+        with transaction.atomic(), acting_as(user):
+            leave_all_groups(user)
+            user.delete()  # the sessions go too, which closes their sockets (signals.py)
+        return Response(status=204)
 
 
 class PasswordSerializer(serializers.Serializer):

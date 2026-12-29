@@ -61,8 +61,8 @@ def _group_subtask(group, task_id, subtask_id):
 
 
 def _locked_task(task_id):
-    """Call inside transaction.atomic()."""
-    return Task.objects.select_for_update().select_related("series", "assignee").get(pk=task_id)
+    """Call inside transaction.atomic(). Locks the task only: Postgres can not lock the optional series and assignee."""
+    return Task.objects.select_for_update(of=("self",)).select_related("series", "assignee").get(pk=task_id)
 
 
 def _publish(task):

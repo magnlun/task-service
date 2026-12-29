@@ -28,6 +28,12 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
         await api("/api/account/password/", { token, method: "POST", body: { currentPassword, newPassword } });
     }
 
+    /** For good. The proof is the password, or the username for an account without one. Throws if the server says no. */
+    async function deleteAccount(proof: string) {
+        const body = account?.hasPassword ? { password: proof } : { username: proof };
+        await api("/api/account/", { token, method: "DELETE", body });
+    }
+
     async function linkProvider(providerId: string) {
         const credential = await providers.find((p) => p.id === providerId)?.credential();
         if (!credential) return; // the user gave up
@@ -38,5 +44,5 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
         setAccount(await api<Account>(`/api/account/identities/${providerId}/`, { token, method: "DELETE" }));
     }
 
-    return { account, loadError, saveProfile, changePassword, linkProvider, unlinkProvider };
+    return { account, loadError, saveProfile, changePassword, deleteAccount, linkProvider, unlinkProvider };
 }

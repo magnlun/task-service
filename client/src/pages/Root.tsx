@@ -49,5 +49,5 @@ export default function Root() {
     }
     if (!live.hasConnected) return <ConnectingScreen onCancel={ auth.logout }/>;
     return <SignedIn token={ auth.token } username={ auth.username } live={ live } onLogout={ auth.logout }
-                     onRenamed={ auth.rename }/>;
+                     onRenamed={ auth.rename } onForget={ auth.forget }/>;
 }

@@ -255,6 +255,25 @@ def update_occurrence(group, task_id, changes, series_id, occurrence_at, scope="
         return _split_series(series, at, stored, changes, moved_to - at)
 
 
+def delete_group(group):
+    """The group with its tasks and series. Call inside transaction.atomic()."""
+    # Occurrences protect their series from deletion, so tasks go first
+    Task.objects.filter(Q(group=group) | Q(series__group=group)).delete()
+    group.series.all().delete()
+    group.delete()
+
+
+def leave_all_groups(user):
+    """Before the account is deleted: groups with other members are left, and the user's own are deleted.
+    Call inside transaction.atomic()."""
+    groups = TaskGroup.objects.filter(members=user).order_by("pk").select_for_update(of=("self",))
+    for group in groups:
+        if group.members.exclude(pk=user.pk).exists():
+            group.members.remove(user)  # tasks they were responsible for are unassigned (signals.py)
+        else:
+            delete_group(group)
+
+
 def set_status(user, payload):
     """The user's own task (WebSocket). Payload: {"status"} plus {"task_id"} or {"series_id", "occurrence_at"}."""
     with acting_as(user):

@@ -4,7 +4,6 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, permissions, serializers
 from rest_framework.exceptions import APIException, NotFound, ValidationError
@@ -118,10 +117,7 @@ class GroupDetail(ActorMixin, APIView):
             group = member_group(request.user, group_id, lock=True)
             if group.members.count() > 1:
                 raise Conflict("The group has other members. Leave it instead of deleting it.")
-            # Occurrences protect their series from deletion, so tasks go first
-            Task.objects.filter(Q(group=group) | Q(series__group=group)).delete()
-            group.series.all().delete()
-            group.delete()
+            services.delete_group(group)
         return Response(status=204)
 
 

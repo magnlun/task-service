@@ -2,10 +2,13 @@ from asgiref.sync import sync_to_async
 from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TransactionTestCase
+from django.utils import timezone
 from knox.models import AuthToken
 
 from config.asgi import application
+from tasks.models import Task, TaskGroup, TaskSeries
 from .protocol import user_group
 
 User = get_user_model()
@@ -76,6 +79,70 @@ class AccountTests(TransactionTestCase):
         self.assertEqual(self.patch({"email": ""}).status_code, 400)  # has a password, so needs an email
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "anna@example.com")
+
+
+class DeleteAccountTests(TransactionTestCase):
+    PASSWORD = "x-long-password-1"
+
+    def setUp(self):
+        cache.clear()  # the throttle counts per user id, across tests
+        self.user = User.objects.create_user("anna", email="anna@example.com", password=self.PASSWORD)
+        self.token = AuthToken.objects.create(self.user)[1]
+
+    def delete(self, data):
+        return self.client.delete("/api/account/", data, content_type="application/json",
+                                  headers={"authorization": f"Token {self.token}"})
+
+    def test_needs_the_password(self):
+        for data in ({}, {"password": "wrong"}, {"username": "anna"}):
+            self.assertEqual(self.delete(data).status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+        self.assertEqual(self.client.delete("/api/account/").status_code, 401)
+
+    def test_guessing_is_limited(self):
+        codes = [self.delete({"password": "wrong"}).status_code for _ in range(6)]
+        self.assertEqual(codes, [400] * 5 + [429])
+
+    def test_without_a_password_the_username_is_asked_for(self):
+        self.user.set_unusable_password()
+        self.user.save()
+        self.assertEqual(self.delete({"username": "bo"}).status_code, 400)
+        self.assertEqual(self.delete({"username": "anna"}).status_code, 204)
+        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+
+    def test_own_groups_are_deleted_and_shared_ones_left(self):
+        bo = User.objects.create_user("bo", email="bo@example.com")
+        own, shared = TaskGroup.objects.create(name="own"), TaskGroup.objects.create(name="shared")
+        own.members.add(self.user)
+        shared.members.add(self.user, bo)
+        series = TaskSeries.objects.create(title="s", group=own, rrule="FREQ=DAILY", starts_at=timezone.now())
+        Task.objects.create(title="occurrence", series=series, occurrence_at=series.starts_at)
+        Task.objects.create(title="own", group=own, assignee=self.user)
+        kept = Task.objects.create(title="shared", group=shared, assignee=self.user)
+        kept_series = TaskSeries.objects.create(
+            title="t", group=shared, rrule="FREQ=DAILY", starts_at=timezone.now(), default_assignee=self.user)
+
+        self.assertEqual(self.delete({"password": self.PASSWORD}).status_code, 204)
+
+        self.assertEqual(list(User.objects.all()), [bo])
+        self.assertEqual(list(TaskGroup.objects.all()), [shared])
+        self.assertEqual(list(shared.members.all()), [bo])
+        self.assertEqual(list(Task.objects.all()), [kept])
+        self.assertEqual(list(TaskSeries.objects.all()), [kept_series])
+        kept.refresh_from_db()
+        kept_series.refresh_from_db()
+        self.assertIsNone(kept.assignee)
+        self.assertIsNone(kept_series.default_assignee)
+        self.assertEqual(AuthToken.objects.count(), 0)
+
+    async def test_open_apps_are_logged_out(self):
+        ws = WebsocketCommunicator(application, "/ws/")
+        await ws.connect()
+        await ws.send_json_to({"type": "auth", "id": "1", "payload": {"token": self.token}})
+        self.assertEqual((await ws.receive_json_from())["type"], "auth.ok")
+        res = await sync_to_async(self.delete)({"password": self.PASSWORD})
+        self.assertEqual(res.status_code, 204)
+        self.assertEqual((await ws.receive_output())["code"], 4403)
 
 
 class LoginTests(TransactionTestCase):

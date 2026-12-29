@@ -88,6 +88,12 @@ Alla anrop utom registrering kräver "Authorization: Token <token>". Nycklar i c
   assignee: medlemmens användarnamn; utelämnad eller null = ingen ansvarig.
 Admin kan fortfarande ta bort den sista medlemmen; regeln gäller bara API:t.
 
+## Ta bort konto (REST)
+DELETE /api/account/ {"password"} -> 204, eller {"username"} för ett konto utan lösenord (bara Microsoft/Google).
+Kontot tas bort för gott och alla sessioner loggas ut. Grupper där användaren är ensam medlem tas bort med
+uppgifter och serier. Övriga grupper lämnas, och uppgifter man var ansvarig för där blir utan ansvarig.
+Högst 5 försök per minut (delas med lösenordsbytet).
+
 ## Kryssa av uppgifter och ansvariga
 - PATCH /api/groups/<id>/tasks/<task id>/ med något av {"status": "todo"|"done",
   "assignee": <användarnamn>|null, "dueDate": <ISO 8601 med tidszon>|null}: alla medlemmar i

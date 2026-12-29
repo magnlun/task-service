@@ -17,10 +17,12 @@ interface Props {
     live: ReturnType<typeof useLiveSession>;
     onLogout: () => void;
     onRenamed: (username: string) => void;
+    /** Forget the session here only: the server has already ended it */
+    onForget: () => void;
 }
 
 /** The layout when logged in: the group list on the left and the current page (the Outlet) in the middle */
-export default function SignedIn({ token, username, live, onLogout, onRenamed }: Props) {
+export default function SignedIn({ token, username, live, onLogout, onRenamed, onForget }: Props) {
     const { groups, loaded, error, create, rename } = useGroups(token, live.groupsVersion);
     const secondsLeft = useSecondsLeft(live.deadline);
     const selectedId = useParams({ strict: false }).groupId ?? null;
@@ -30,6 +32,11 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed }:
     function logout() {
         onLogout();
         void navigate({ to: "/" }); // the next user should not land in this user's group
+    }
+
+    function accountDeleted() {
+        onForget();
+        void navigate({ to: "/" });
     }
 
     const [showBanner, setShowBanner] = useState(false);
@@ -44,7 +51,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed }:
 
     return (
         <SessionContext
-            value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, settings, settingsError, updateSettings, onRenamed } }>
+            value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, settings, settingsError, updateSettings, onRenamed, onAccountDeleted: accountDeleted } }>
             <AppShell
                 sidebar={
                     <Sidebar
