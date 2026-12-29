@@ -73,5 +73,17 @@ export function usePush(token: string) {
     }
   }
 
-  return { status, declined, error, enable, disable, decline: () => decline(true) };
+  /** Returns whether the push service took it. Otherwise the reason is in error. */
+  async function test(): Promise<boolean> {
+    setError("");
+    try {
+      await push.sendTest(token);
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  }
+
+  return { status, declined, error, test, enable, disable, decline: () => decline(true) };
 }

@@ -295,6 +295,29 @@ class PushView(APIView):
         return Response(status=204)
 
 
+class PushTestThrottle(UserRateThrottle):
+    scope = "push_test"
+
+
+class PushTestView(APIView):
+    """POST /api/push/test/ {"endpoint"} -> 204: a test notification to one of the user's own devices.
+    400 with the reason in "detail" if it could not be sent."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [PushTestThrottle]
+
+    def post(self, request):
+        endpoint = request.data.get("endpoint") if isinstance(request.data, dict) else None
+        subscription = PushSubscription.objects.filter(user=request.user, endpoint=str(endpoint)).first()
+        if subscription is None or not settings.VAPID_PRIVATE_KEY:
+            raise ValidationError({"detail": ["Enheten är inte registrerad. Slå av och på notiserna igen."]})
+        try:
+            webpush.send_test(subscription)
+        except webpush.PushError as error:
+            raise ValidationError({"detail": [str(error)]})
+        return Response(status=204)
+
+
 class ResetRequestThrottle(AnonRateThrottle):
     scope = "reset"  # an email is sent, so how many one visitor can ask for is limited
 

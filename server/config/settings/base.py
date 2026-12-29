@@ -59,7 +59,7 @@ AUTH_PASSWORD_VALIDATORS = [
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["realtime.auth.PushingTokenAuthentication"],
     "DEFAULT_THROTTLE_RATES": {"anon": "10/min", "register": "10/min", "password": "5/min", "reset": "5/hour", "reset_confirm": "20/hour",
-                               "add_member": "30/hour", "confirm": "20/hour", "confirm_resend": "5/hour"},
+                               "add_member": "30/hour", "confirm": "20/hour", "confirm_resend": "5/hour", "push_test": "10/min"},
 }
 REST_KNOX = {
     "TOKEN_TTL": timedelta(hours=12),
@@ -102,7 +102,8 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Uppgifter <noreply@lo
 # Notifications to installed apps (web push). Make a key with "python manage.py vapid_key". Empty = off.
 # With another key, everyone has to turn their notifications on again.
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
-# Who the push services can contact about the messages: an https address or "mailto:someone@example.com"
-VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "") or SITE_URL
+# Who the push services can contact about the messages: an https address or "mailto:someone@example.com".
+# Empty = SITE_URL, or DEFAULT_FROM_EMAIL if that is not a public https address (see webpush.subject).
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "")
 APP_NAME = os.environ.get("APP_NAME", "Uppgifter")
 AUTH_USER_MODEL = "realtime.User"

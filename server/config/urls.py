@@ -4,7 +4,7 @@ from knox.views import LogoutAllView, LogoutView
 
 from realtime.views import AccountView, LoginView, PasswordView, RegisterView, SettingsView, \
     PasswordResetRequestView, PasswordResetConfirmView, ExternalEmailView, ExternalLoginView, IdentityView, \
-    ConfirmEmailView, ConfirmResendView, PushView
+    ConfirmEmailView, ConfirmResendView, PushTestView, PushView
 from tasks.views import (
     GroupDetail,
     GroupMembers,
@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/logout-all/", LogoutAllView.as_view()),
     path("api/settings/", SettingsView.as_view()),
     path("api/push/", PushView.as_view()),
+    path("api/push/test/", PushTestView.as_view()),
     path("api/account/", AccountView.as_view()),
     path("api/account/password/", PasswordView.as_view()),
     path("api/groups/<uuid:group_id>/tasks/<uuid:task_id>/repeat/", GroupTaskRepeat.as_view()),

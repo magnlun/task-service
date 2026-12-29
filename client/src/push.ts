@@ -66,6 +66,12 @@ export async function unsubscribe(token?: string): Promise<void> {
   await subscription.unsubscribe();
 }
 
+/** Ask the server to send a notification here now. Throws with the reason if it could not. */
+export async function sendTest(token: string): Promise<void> {
+  const subscription = await currentSubscription();
+  await api("/api/push/test/", { token, method: "POST", body: { endpoint: subscription?.endpoint ?? "" } });
+}
+
 const DECLINED_KEY = "push-declined";
 
 /** The user has said no on this device, so do not ask again. Settings can still turn it on. */

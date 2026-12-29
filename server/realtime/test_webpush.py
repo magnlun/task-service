@@ -130,6 +130,29 @@ class WebPushTests(TransactionTestCase):
         self.assertEqual(client.delete("/api/push/", {"endpoint": ENDPOINT}, format="json").status_code, 204)
         self.assertEqual(PushSubscription.objects.count(), 0)
 
+    def test_a_test_notification_says_what_went_wrong(self):
+        client, _ = self.client_for(self.anna)
+        self.subscribe(client)
+        send = lambda c=client: c.post("/api/push/test/", {"endpoint": ENDPOINT}, format="json")
+        self.assertEqual(send().status_code, 204)
+        self.assertEqual(send(self.client_for(self.bo)[0]).status_code, 400)  # not bo's device
+        self.sent.assert_called_once()
+        self.sent.side_effect = WebPushException("no", response=SimpleNamespace(status_code=403, text="BadJwtToken"))
+        with self.assertLogs("realtime.webpush"):
+            self.assertIn("403: BadJwtToken", send().json()["detail"][0])
+
+    def test_the_contact_address_is_one_that_apple_accepts(self):
+        for site, sender, expected in (
+            ("https://tasks.example.com:8443", "", "https://tasks.example.com"),
+            ("http://localhost", "Uppgifter <no@example.com>", "mailto:no@example.com"),
+            ("https://192.168.1.50", "no@example.com", "mailto:no@example.com"),
+        ):
+            with override_settings(VAPID_SUBJECT="", SITE_URL=site, DEFAULT_FROM_EMAIL=sender):
+                self.assertEqual(webpush.subject(), expected)
+        with override_settings(VAPID_SUBJECT="", SITE_URL="http://localhost", DEFAULT_FROM_EMAIL="a <noreply@localhost>"):
+            with self.assertRaises(webpush.PushError):
+                webpush.subject()
+
     def test_only_push_services_are_called(self):
         client, _ = self.client_for(self.anna)
         for url in ("https://nas.local/", "http://web.push.apple.com/a", "https://evilpush.apple.com.example.com/",

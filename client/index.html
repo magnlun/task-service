@@ -3,8 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" href="/icon-192.png" />
+  <!-- The home screen icon on an iPhone. Square and without transparency: iOS rounds the corners itself. -->
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#2563eb" />
+  <!-- The same as the page's background (html in src/index.css), so the browser's bars and the phone's status bar match -->
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#101828" media="(prefers-color-scheme: dark)" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Uppgifter</title>
   <meta

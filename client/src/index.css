@@ -2,6 +2,12 @@
 
 /* Anything you can click shows a pointing finger (Tailwind v4 resets buttons to the default cursor) */
 @layer base {
+  /* Safari shows this behind its toolbar, behind the status bar of an installed app and when scrolling past the ends */
+  html {
+    color-scheme: light dark;
+    @apply bg-white dark:bg-gray-900;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;

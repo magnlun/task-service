@@ -33,19 +33,27 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
     const navigate = useNavigate();
     const { settings, error: settingsError, update: updateSettings } = useSettings(token);
 
-    const push = usePush(token);
+    const device = usePush(token);
+    const push = {
+        ...device,
+        async enable() {
+            const on = await device.enable();
+            if (on) turnBellsOn();
+            return on;
+        },
+    };
 
     /** The bell of a group. Turning it on is a click, which is what asking for the permission needs. */
     function toggleNotify(groupId: string) {
         const on = !live.notifyIds.includes(groupId);
-        if (on && push.status === "off" && !push.declined) void push.enable();
+        if (on && push.status === "off" && !push.declined) void device.enable(); // only this bell
         else if (on && push.status === "unavailable") void askPermission();
         live.setGroupNotify(groupId, on);
     }
 
     /** Someone who said yes to notifications but has no bell on would get none, so turn them on for every group */
-    function pushEnabled() {
-        if (live.notifyIds.length > 0 || settings?.notifyByDefault) return;
+    function turnBellsOn() {
+        if (live.notifyIds.length > 0) return;
         for (const group of groups) live.setGroupNotify(group.id, true);
         void updateSettings({ notifyByDefault: true });
     }
@@ -90,7 +98,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
                 }
             >
                 { showBanner && <ConnectionBanner/> }
-                { loaded && settings && <PushPrompt push={ push } onEnabled={ pushEnabled }/> }
+                { loaded && settings && <PushPrompt push={ push }/> }
                 <SessionWarning secondsLeft={ secondsLeft }/>
                 <Outlet/>
                 { live.isAdmin && (

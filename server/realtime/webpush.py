@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import parseaddr
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -54,6 +55,27 @@ def public_key():
     return _public_key(settings.VAPID_PRIVATE_KEY) if settings.VAPID_PRIVATE_KEY else None
 
 
+class PushError(Exception):
+    """Why a notification could not be sent, in words for the user."""
+
+
+def subject():
+    """Who the push services can contact. Apple refuses every message if it is not a real https or mailto address, so
+    the first usable one is taken: VAPID_SUBJECT, the site's address (without a port), or the sender of our mails."""
+    def public(host):
+        return bool(host) and "." in host and not host.endswith(".localhost") and not host.replace(".", "").isdigit()
+
+    if settings.VAPID_SUBJECT:
+        return settings.VAPID_SUBJECT
+    site = urlsplit(settings.SITE_URL)
+    if site.scheme == "https" and public(site.hostname):
+        return f"https://{site.hostname}"
+    address = parseaddr(settings.DEFAULT_FROM_EMAIL)[1]
+    if public(address.rpartition("@")[2]):
+        return f"mailto:{address}"
+    raise PushError("Servern saknar en giltig kontaktadress. Sätt SITE_URL eller VAPID_SUBJECT.")
+
+
 def is_push_service(url):
     try:
         parts = urlsplit(url)
@@ -96,16 +118,40 @@ def _send(subscriptions, title, body, url):
         logger.exception("Could not send push notifications")
 
 
+def send_test(subscription):
+    """Sends at once and raises PushError if the push service does not accept it. For finding out what is wrong."""
+    message = json.dumps({"title": "Testnotis", "body": "Notiserna fungerar på den här enheten.", "url": "/settings"})
+    try:
+        _post(subscription, message)
+    except WebPushException as error:
+        logger.warning("Test notification: %s", error)
+        if error.response is None:
+            raise PushError("Kunde inte skicka notisen.") from error
+        if error.response.status_code in (404, 410):
+            subscription.delete()
+            raise PushError("Enheten tar inte längre emot notiser. Slå av och på dem igen.") from error
+        raise PushError(f"Notistjänsten svarade {error.response.status_code}: {error.response.text[:200]}") from error
+    except PushError:
+        raise
+    except Exception as error:
+        logger.exception("Could not send a test notification")
+        raise PushError(f"Servern kunde inte skicka notisen ({type(error).__name__}).") from error
+
+
+def _post(subscription, message):
+    webpush(
+        {"endpoint": subscription.endpoint, "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth}},
+        message,
+        vapid_private_key=settings.VAPID_PRIVATE_KEY,
+        vapid_claims={"sub": subject()},  # a new dict each time: webpush adds to it
+        ttl=TTL,
+        timeout=TIMEOUT,
+    )
+
+
 def _deliver(subscription, message):
     try:
-        webpush(
-            {"endpoint": subscription.endpoint, "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth}},
-            message,
-            vapid_private_key=settings.VAPID_PRIVATE_KEY,
-            vapid_claims={"sub": settings.VAPID_SUBJECT},  # a new dict each time: webpush adds to it
-            ttl=TTL,
-            timeout=TIMEOUT,
-        )
+        _post(subscription, message)
     except WebPushException as error:
         status = error.response.status_code if error.response is not None else None
         if status in (404, 410):  # the app was removed, or notifications were turned off in the phone

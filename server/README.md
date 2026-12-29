@@ -151,9 +151,12 @@ Koden finns i realtime/webpush.py. Mottagare är de som har klockan på för gru
 Inbjudningar skickas alltid.
 - Skapa en nyckel: python manage.py vapid_key. Lägg raden i .env (VAPID_PRIVATE_KEY). Tom = avstängt.
   Byts nyckeln måste alla slå på notiserna igen.
-- VAPID_SUBJECT (valfritt): kontaktadress för Apple och Google, https://... eller mailto:... Standard: SITE_URL.
+- VAPID_SUBJECT (valfritt): kontaktadress för Apple och Google, https://... eller mailto:... Standard: SITE_URL,
+  eller DEFAULT_FROM_EMAIL om den inte är en publik https-adress. Apple nekar alla notiser om adressen är ogiltig.
 - GET /api/push/ -> {"publicKey"}, null om avstängt.
 - POST /api/push/ {"endpoint","keys":{"p256dh","auth"}} -> 204: slå på för enheten. DELETE {"endpoint"} -> 204: slå av.
+- POST /api/push/test/ {"endpoint"} -> 204: testnotis till den egna enheten, eller 400 med orsaken i detail.
+  Finns som knapp under Inställningar. Fel syns också i serverns logg.
 - Utloggning och lösenordsbyte slår av notiserna. En session som bara går ut gör det inte.
 
 ## Deluppgifter (REST)

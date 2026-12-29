@@ -6,19 +6,17 @@ import Message from "../ui/Message";
 
 interface Props {
   push: ReturnType<typeof usePush>;
-  /** Notifications were turned on from here */
-  onEnabled: () => void;
 }
 
 /** Asks once, in an installed app, if the user wants notifications. Our own question comes first because
  * the system's dialog needs a click, and a no in that one can only be undone in the phone's settings. */
-export default function PushPrompt({ push, onEnabled }: Props) {
+export default function PushPrompt({ push }: Props) {
   const [closed, setClosed] = useState(false); // by tapping outside: ask again the next time the app starts
   const [busy, setBusy] = useState(false);
 
   async function accept() {
     setBusy(true);
-    if (await push.enable()) onEnabled();
+    await push.enable();
     setBusy(false);
   }
 
