@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, api, errorText } from "../api";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
 import { unsubscribe } from "../push";
@@ -26,6 +26,19 @@ export interface AwaitingConfirmation {
   credentials?: { username: string; password: string };
 }
 
+const PENDING_LINK_KEY = "pending-link";
+
+/** The link that was waiting when this window went to another service to sign in (see Provider.returned) */
+function takePendingLink(): PendingLink | null {
+  try {
+    const link = JSON.parse(sessionStorage.getItem(PENDING_LINK_KEY) ?? "null") as PendingLink | null;
+    sessionStorage.removeItem(PENDING_LINK_KEY);
+    return link;
+  } catch {
+    return null;
+  }
+}
+
 const isUnconfirmed = (err: unknown) =>
   err instanceof ApiError && err.status === 403 && (err.body as { code?: string } | null)?.code === "email_unconfirmed";
 
@@ -36,7 +49,7 @@ export function useAuth() {
   const [error, setError] = useState("");
   const [pendingExternal, setPendingExternal] = useState<string | null>(null);
   const [awaiting, setAwaiting] = useState<AwaitingConfirmation | null>(null);
-  const [pendingLink, setPendingLink] = useState<PendingLink | null>(null);
+  const [pendingLink, setPendingLink] = useState<PendingLink | null>(takePendingLink);
 
   function start(next: Session) {
     saveSession(next);
@@ -139,12 +152,32 @@ export function useAuth() {
     start({ ...session, username });
   }
 
-  /** The Microsoft popup gives an ID token, which the server checks and swaps for a session like any login */
   async function loginWithProvider(providerId: string) {
+    try {
+      // This window may be about to leave the app
+      if (pendingLink) sessionStorage.setItem(PENDING_LINK_KEY, JSON.stringify(pendingLink));
+    } catch {
+      /* then only the linking is lost */
+    }
+    await finishProviderLogin(providerId, providers.find((p) => p.id === providerId)?.credential("login"));
+    takePendingLink(); // still here, so it was not needed
+  }
+
+  // Back from a service that was opened in this window
+  useEffect(() => {
+    if (session) return;
+    for (const provider of providers) {
+      const credential = provider.returned?.("login");
+      if (credential) void finishProviderLogin(provider.id, credential);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The service gives an ID token, which the server checks and swaps for a session like any login */
+  async function finishProviderLogin(providerId: string, answer: Promise<string | null> | undefined) {
     setBusy(true);
     setError("");
     try {
-      const credential = await providers.find((p) => p.id === providerId)?.credential();
+      const credential = await answer;
       if (!credential) return;
       const res = await api<ExternalAnswer>(`/api/login/${providerId}/`, { method: "POST", body: { credential } })
       if ("needsEmail" in res) {

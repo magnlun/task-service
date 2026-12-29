@@ -1,7 +1,7 @@
 """Sign in with a Google account (Gmail or Google Workspace).
 
-The browser opens Google's sign-in in a popup (OpenID Connect, response_type=id_token, with a nonce it checks itself)
-and sends the ID token here. We only trust it after checking the signature against Google's public keys, who it is
+The browser opens Google's sign-in in a popup, or in the same window in an installed app (OpenID Connect,
+response_type=id_token, with a nonce it checks itself) and sends the ID token here. We only trust it after checking the signature against Google's public keys, who it is
 for (our client id), who issued it (Google) and that it is fresh.
 """
 import time

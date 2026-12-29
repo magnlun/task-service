@@ -128,7 +128,7 @@ Koden finns i realtime/confirmation.py.
 
 ## Logga in med Google
 Som Microsoft: knappen öppnar Googles inloggning i ett popup-fönster (OpenID Connect, response_type=id_token
-med nonce), och ID-token skickas till POST /api/login/google/. Servern kontrollerar signatur, mottagare,
+med nonce; i en installerad app i samma fönster, eftersom popup-fönster inte fungerar där på iPhone), och ID-token skickas till POST /api/login/google/. Servern kontrollerar signatur, mottagare,
 utfärdare och ålder (realtime/google.py). Nya konton bekräftar e-postadressen som alla andra.
 Uppsättning i Google Cloud Console (APIs & Services > Credentials):
 - Skapa ett OAuth-klient-ID av typen "Web application".

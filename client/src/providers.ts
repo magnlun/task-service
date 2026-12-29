@@ -2,6 +2,9 @@ import type { ComponentType } from "react";
 import { google } from "./google";
 import { microsoft } from "./microsoft";
 
+/** What a sign-in with the service is for: to log in here, or to link the service to the account in use */
+export type Purpose = "login" | "link";
+
 /** A way to sign in with another service. To add one: write it like microsoft.tsx or google.tsx and list it below. */
 export interface Provider {
     /** The same id as on the server, in /api/login/<id>/ */
@@ -10,7 +13,12 @@ export interface Provider {
     /** False when it is not set up (no client id): it is then not shown anywhere */
     enabled: boolean;
     /** Opens the provider's sign-in and resolves to what the server needs to check, or null if the user gave up */
-    credential: () => Promise<string | null>;
+    credential: (purpose: Purpose) => Promise<string | null>;
+    /**
+     * For a service that is opened in this window instead of a popup: the app then starts over when the user is back.
+     * Gives what credential() would have, once, or null if the app was not started that way (for this purpose).
+     */
+    returned?: (purpose: Purpose) => Promise<string | null> | null;
     Icon: ComponentType<{ className?: string }>;
 }
 

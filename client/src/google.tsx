@@ -1,4 +1,5 @@
-import type { Provider } from "./providers";
+import type { Provider, Purpose } from "./providers";
+import { isInstalled } from "./push";
 
 /** The OAuth client id of a "Web application" in Google Cloud. No id = no Google button. */
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -67,11 +68,70 @@ function claimsOf(idToken: string): Record<string, unknown> {
     return JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (c) => c.charCodeAt(0)))) as Record<string, unknown>;
 }
 
+/** The ID token in Google's answer, or null if the user said no. Throws if it is not the answer to this sign-in. */
+function tokenFrom(result: URLSearchParams, state: string, nonce: string): string | null {
+    const error = result.get("error");
+    if (error === "access_denied" || error === "user_cancelled") return null;
+    if (error) throw new Error(`Google-inloggningen misslyckades (${error}).`);
+    const token = result.get("id_token");
+    // The nonce shows that the token was made for this sign-in, and was not slipped in from another one
+    if (result.get("state") !== state || !token || claimsOf(token).nonce !== nonce) {
+        throw new Error("Google-inloggningen kunde inte godkännas.");
+    }
+    return token;
+}
+
+/** Kept in sessionStorage while this window is at Google. google-callback.html uses the same key, and adds the answer. */
+const REDIRECT_KEY = "google-redirect";
+
+interface Redirect {
+    state: string;
+    nonce: string;
+    purpose: Purpose;
+    /** The page to come back to */
+    returnTo: string;
+    /** The #fragment from Google */
+    answer?: string;
+}
+
+/** Read once, when the app starts, and removed at the same time: the token is not left behind */
+let redirect: Redirect | null = null;
+try {
+    redirect = JSON.parse(sessionStorage.getItem(REDIRECT_KEY) ?? "null") as Redirect | null;
+    sessionStorage.removeItem(REDIRECT_KEY);
+} catch {
+    /* no storage: then there was no redirect either */
+}
+
+function returned(purpose: Purpose): Promise<string | null> | null {
+    if (redirect?.answer === undefined || redirect.purpose !== purpose) return null;
+    const { answer: fragment, state, nonce } = redirect;
+    redirect = null;
+    return (async () => tokenFrom(new URLSearchParams(fragment.replace(/^#/, "")), state, nonce))();
+}
+
+/** Leaves the app for Google. Resolves (to null) only if the user goes back and the browser had kept the page. */
+function goTo(url: string, saved: Redirect): Promise<null> {
+    sessionStorage.setItem(REDIRECT_KEY, JSON.stringify(saved));
+    return new Promise((resolve) => {
+        const onShow = (event: PageTransitionEvent) => {
+            if (!event.persisted) return;
+            window.removeEventListener("pageshow", onShow);
+            sessionStorage.removeItem(REDIRECT_KEY);
+            resolve(null);
+        };
+        window.addEventListener("pageshow", onShow);
+        window.location.assign(url);
+    });
+}
+
 /**
- * Opens Google's sign-in popup. Resolves to the ID token, or null if the user gave up.
- * The popup is opened before anything is awaited, so that it counts as part of the click and is not blocked.
+ * Opens Google's sign-in. Resolves to the ID token, or null if the user gave up.
+ * In a browser it is a popup, opened before anything is awaited, so that it counts as part of the click and is not
+ * blocked. In an installed app it is this window: a popup there (on an iPhone) gives the focus back at once, which
+ * looks as if the user gave up. The answer then comes from returned(), when the app has started again.
  */
-async function idToken(): Promise<string | null> {
+async function idToken(purpose: Purpose): Promise<string | null> {
     const state = random();
     const nonce = random();
     const params = new URLSearchParams({
@@ -83,20 +143,15 @@ async function idToken(): Promise<string | null> {
         state,
         nonce,
     });
-    const popup = openPopup(`${AUTH_URL}?${params.toString()}`);
+    const url = `${AUTH_URL}?${params.toString()}`;
+    if (isInstalled()) {
+        return goTo(url, { state, nonce, purpose, returnTo: window.location.pathname + window.location.search });
+    }
+    const popup = openPopup(url);
     if (!popup) throw new Error("Webbläsaren stoppade inloggningsfönstret. Tillåt popup-fönster för sidan och försök igen.");
 
     const result = await answer(state, popup);
-    if (result === null) return null;
-    const error = result.get("error");
-    if (error === "access_denied" || error === "user_cancelled") return null;
-    if (error) throw new Error(`Google-inloggningen misslyckades (${error}).`);
-    const token = result.get("id_token");
-    // The nonce shows that the token was made for this sign-in, and was not slipped in from another one
-    if (result.get("state") !== state || !token || claimsOf(token).nonce !== nonce) {
-        throw new Error("Google-inloggningen kunde inte godkännas.");
-    }
-    return token;
+    return result && tokenFrom(result, state, nonce);
 }
 
 function Icon({ className }: { className?: string }) {
@@ -110,4 +165,4 @@ function Icon({ className }: { className?: string }) {
     );
 }
 
-export const google: Provider = { id: "google", label: "Google", enabled: Boolean(clientId), credential: idToken, Icon };
+export const google: Provider = { id: "google", label: "Google", enabled: Boolean(clientId), credential: idToken, returned, Icon };

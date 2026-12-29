@@ -2,17 +2,30 @@
 <meta charset="utf-8">
 <title>Google</title>
 <!-- Google sends the sign-in here, in the #fragment. Passed on to the window that opened the popup (src/google.tsx),
-     over a BroadcastChannel named after the state, since Google's pages may have cut the popup off from it. -->
+     over a BroadcastChannel named after the state, since Google's pages may have cut the popup off from it.
+     In an installed app there is no popup: this is the app's own window, which goes back to the page it came from. -->
 <script>
     (function () {
         var hash = window.location.hash;
         var state = new URLSearchParams(hash.replace(/^#/, "")).get("state");
         history.replaceState(null, "", window.location.pathname); // the token does not stay in the address bar
+        try {
+            var saved = JSON.parse(sessionStorage.getItem("google-redirect"));
+            if (saved && state && saved.state === state) {
+                saved.answer = hash;
+                sessionStorage.setItem("google-redirect", JSON.stringify(saved));
+                window.location.replace(saved.returnTo);
+                return;
+            }
+        } catch (err) {
+            // no storage: it is a popup
+        }
         if (state) {
             var channel = new BroadcastChannel("google-sign-in:" + state);
             channel.postMessage(hash);
             channel.close();
         }
         window.close();
+        setTimeout(function () { window.location.replace("/"); }, 1000); // not a popup after all: do not get stuck here
     })();
 </script>

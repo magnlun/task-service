@@ -9,11 +9,24 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
 
     useEffect(() => {
         let cancelled = false;
-        api<Account>("/api/account/", { token })
-            .then((loaded) => !cancelled && setAccount(loaded))
-            .catch((err) => !cancelled && setLoadError(errorText(err)));
+        const fail = (err: unknown) => !cancelled && setLoadError(errorText(err));
+
+        async function load() {
+            // Back from a service that was opened in this window: link it first, so the account below has it
+            for (const provider of providers) {
+                const credential = await provider.returned?.("link")?.catch(fail);
+                if (credential) await postLink(provider.id, credential).catch(fail);
+            }
+            const loaded = await api<Account>("/api/account/", { token });
+            if (!cancelled) setAccount(loaded);
+        }
+
+        load().catch(fail);
         return () => { cancelled = true; };
-    }, [token]);
+    }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const postLink = (providerId: string, credential: string) =>
+        api<Account>(`/api/account/identities/${providerId}/`, { token, method: "POST", body: { credential } });
 
     /** Throws if the server says no. A new email comes back as pendingEmail until it is confirmed. */
     async function saveProfile(changes: Partial<Account>): Promise<Account> {
@@ -35,9 +48,9 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
     }
 
     async function linkProvider(providerId: string) {
-        const credential = await providers.find((p) => p.id === providerId)?.credential();
+        const credential = await providers.find((p) => p.id === providerId)?.credential("link");
         if (!credential) return; // the user gave up
-        setAccount(await api<Account>(`/api/account/identities/${providerId}/`, { token, method: "POST", body: { credential } }));
+        setAccount(await postLink(providerId, credential));
     }
 
     async function unlinkProvider(providerId: string) {
