@@ -6,7 +6,7 @@ from django.dispatch import receiver
 from realtime.webpush import push_group_event
 
 from .actor import current_actor
-from .events import publish_task, publish_to_group, serialize_series, serialize_task
+from .events import publish_task, publish_to_group, publish_to_members, serialize_series, serialize_task
 from .models import Subtask, Task, TaskGroup, TaskSeries
 
 
@@ -74,9 +74,16 @@ def series_deleted(sender, instance, **kwargs):
 
 @receiver(post_save, sender=TaskGroup)
 def group_saved(sender, instance, created, **kwargs):
-    """A rename, in the app or the admin. The members' group lists show the new name."""
-    if not created:  # a new group has no subscribers yet
-        notify(instance.pk, "group.updated", {"id": str(instance.pk), "name": instance.name})
+    """A rename, in the app or the admin. All members are told, not only subscribers: the name is in their group lists."""
+    if created:  # a new group has no members yet
+        return
+    event, data, actor = "group.updated", {"id": str(instance.pk), "name": instance.name}, current_actor()
+
+    def publish():
+        publish_to_members(instance.pk, list(instance.members.values_list("pk", flat=True)), event, data, actor)
+        push_group_event(instance.pk, event, data, actor)
+
+    transaction.on_commit(publish)
 
 
 @receiver(post_delete, sender=TaskGroup)

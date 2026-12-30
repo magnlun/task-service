@@ -1,32 +1,12 @@
-import { useEffect, useState } from "react";
-import { api, errorText } from "../api";
+import { api } from "../api";
+import { linkIdentity, type Loaded } from "../loaders";
+import { providers } from "../providers";
 import type { Account } from "../types";
-import {providers} from "../providers";
+import { useLoaded } from "./useLoaded";
 
-export function useAccount(token: string, onRenamed: (username: string) => void) {
-    const [account, setAccount] = useState<Account | null>(null);
-    const [loadError, setLoadError] = useState("");
-
-    useEffect(() => {
-        let cancelled = false;
-        const fail = (err: unknown) => !cancelled && setLoadError(errorText(err));
-
-        async function load() {
-            // Back from a service that was opened in this window: link it first, so the account below has it
-            for (const provider of providers) {
-                const credential = await provider.returned?.("link")?.catch(fail);
-                if (credential) await postLink(provider.id, credential).catch(fail);
-            }
-            const loaded = await api<Account>("/api/account/", { token });
-            if (!cancelled) setAccount(loaded);
-        }
-
-        load().catch(fail);
-        return () => { cancelled = true; };
-    }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const postLink = (providerId: string, credential: string) =>
-        api<Account>(`/api/account/identities/${providerId}/`, { token, method: "POST", body: { credential } });
+/** The account, and changing it. loaded comes from the route loader. */
+export function useAccount(token: string, loaded: Loaded<Account> | null, onRenamed: (username: string) => void) {
+    const { data: account, setData: setAccount, error: loadError } = useLoaded(loaded);
 
     /** Throws if the server says no. A new email comes back as pendingEmail until it is confirmed. */
     async function saveProfile(changes: Partial<Account>): Promise<Account> {
@@ -50,7 +30,7 @@ export function useAccount(token: string, onRenamed: (username: string) => void)
     async function linkProvider(providerId: string) {
         const credential = await providers.find((p) => p.id === providerId)?.credential("link");
         if (!credential) return; // the user gave up
-        setAccount(await postLink(providerId, credential));
+        setAccount(await linkIdentity(token, providerId, credential));
     }
 
     async function unlinkProvider(providerId: string) {

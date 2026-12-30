@@ -67,7 +67,8 @@ export interface SeriesData {
 }
 
 export type GroupTaskEvent = Envelope<
-    { groupId: string; data: TaskJson; actor: string | null },
+    /** reverted: a changed occurrence of a series is back to the defaults, which are not in data */
+    { groupId: string; data: TaskJson & { reverted?: boolean }; actor: string | null },
     "group.task.created" | "group.task.updated" | "group.task.deleted"
 >;
 export type GroupSeriesEvent = Envelope<

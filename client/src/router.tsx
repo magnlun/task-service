@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { loadAccount, loadApp, loadGroup } from "./loaders";
 import GroupPage from "./pages/GroupPage";
 import Muted from "./ui/Muted";
 import NoGroupSelected from "./pages/NoGroupSelected";
@@ -7,15 +8,34 @@ import SettingsPage from "./pages/SettingsPage";
 
 const rootRoute = createRootRoute({ component: Root });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: NoGroupSelected });
+/*
+ * The pages of a logged-in user. The loaders fetch what they show: when a page is opened, and when useReload asks for
+ * it (a live event, a pull to refresh), never by themselves for a page that is already open. Nothing is kept for a
+ * page that was left, so it is always fetched again.
+ */
+const fresh = { staleTime: Infinity, gcTime: 0 };
+
+// Has no component of its own: Root shows the layout (SignedIn), which reads this data
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "app",
+  loader: loadApp,
+  ...fresh,
+  // Shown from the start: Root must be there to connect while this loads
+  pendingComponent: () => <Muted>Laddar…</Muted>,
+  pendingMs: 0,
+});
+
+const indexRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: NoGroupSelected });
+const notFoundRoute = createRoute({ getParentRoute: () => appRoute, path: "$", component: () => <Muted>Sidan finns inte.</Muted> });
 
 // The login and register pages have no components of their own: Root shows them when nobody is logged in
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login" });
 const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: "/register" });
-const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
+const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage, loader: loadAccount, ...fresh });
 
 const groupRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: "/groups/$groupId",
   component: GroupPage,
   // ?month=2026-12: which month of tasks is shown (this month if missing or malformed)
@@ -23,6 +43,10 @@ const groupRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { month?: string } => ({
     ...(typeof search.month === "string" && /^\d{4}-\d{2}$/.test(search.month) ? { month: search.month } : {}),
   }),
+  loaderDeps: ({ search }) => ({ month: search.month }),
+  loader: ({ params, deps, parentMatchPromise }) =>
+    loadGroup(params.groupId, deps.month, parentMatchPromise.then((app) => app.loaderData)),
+  ...fresh,
 });
 
 // Has no component of its own: GroupPage reads the taskId and shows the details panel
@@ -34,9 +58,10 @@ const resetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/reset-
 const confirmRoute = createRoute({ getParentRoute: () => rootRoute, path: "/confirm-email/$uid/$token" });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, settingsRoute, loginRoute, registerRoute, forgotRoute, resetRoute, confirmRoute, groupRoute.addChildren([taskRoute])]),
-  defaultNotFoundComponent: () => <Muted>Sidan finns inte.</Muted>,
-
+  routeTree: rootRoute.addChildren([
+    appRoute.addChildren([indexRoute, settingsRoute, groupRoute.addChildren([taskRoute]), notFoundRoute]),
+    loginRoute, registerRoute, forgotRoute, resetRoute, confirmRoute,
+  ]),
 });
 
 // Makes links, params and navigation type-checked against the routes above

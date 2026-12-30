@@ -1,6 +1,8 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
+from realtime.protocol import user_group
+
 
 def task_group(task_id):
     return f"task_{task_id}"
@@ -59,10 +61,21 @@ def serialize_series(series):
 
 def publish_to_group(group_id, event, data, actor=None):
     """Event such as "task.created", sent to the group's subscribers. actor: the username that caused it, if known."""
-    async_to_sync(get_channel_layer().group_send)(group_channel(group_id), {
-        "type": "group.event",
+    async_to_sync(get_channel_layer().group_send)(group_channel(group_id), _group_event(group_id, event, data, actor))
+
+
+def publish_to_members(group_id, user_ids, event, data, actor=None):
+    """Like publish_to_group, but to every open app of these members, subscribed to the group or not."""
+    message = _group_event(group_id, event, data, actor)
+    for user_id in user_ids:
+        async_to_sync(get_channel_layer().group_send)(user_group(user_id), message)
+
+
+def _group_event(group_id, event, data, actor):
+    return {
+        "type": "group.event",  # calls group_event() on the consumer
         "event": event,
         "group_id": str(group_id),
         "data": data,
         "actor": actor,
-    })
+    }

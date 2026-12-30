@@ -1,7 +1,7 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
 import { UserIcon } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
-import { assignableNames } from "../hooks/useMembers";
+import { assignableNames } from "./assignable";
 import RoundButton from "../ui/CircleButton";
 
 interface Props {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatNow, nowMs } from "../dates";
 import { notifyGroupEvent, notifyInvited } from "../notify";
 import type { Envelope, ServerMessage } from "../types";
+import type { ApplyEvent } from "./useLiveEvents";
+import { useReload } from "./useReload";
 
 /** The server closes the socket with these when the token is missing, expired or revoked */
 const AUTH_FAILURES = [4401, 4402, 4403];
@@ -18,9 +20,9 @@ interface Options {
  * (a restarting server, a bad network).
  *
  * Subscriptions are managed here. The group that is open is always subscribed to, and so are
- * the groups the user wants notifications for (the bell). Every confirmed subscription bumps the
- * group's number in `eventVersions`, as does every event, and a page that reloads when its number
- * changes then has the current state. The same goes after a reconnect.
+ * the groups the user wants notifications for (the bell). Every confirmed subscription loads the group again
+ * if it is the open one, so the page has the current state. The same goes after a reconnect. An event is shown
+ * directly by the components that listen (see useLiveEvents), or else what it is about is loaded again.
  */
 export function useLiveSession(token: string | null, options: Options) {
   const [connected, setConnected] = useState(false);
@@ -30,8 +32,8 @@ export function useLiveSession(token: string | null, options: Options) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [notifyIds, setNotifyIds] = useState<string[]>([]);
-  const [eventVersions, setEventVersions] = useState<Record<string, number>>({});
-  const [groupsVersion, setGroupsVersion] = useState(0);
+  const { reloadApp, reloadGroup, isLoading } = useReload();
+  const listeners = useRef(new Set<ApplyEvent>());
   const socket = useRef<WebSocket | null>(null);
   const authed = useRef(false); // the server has accepted the token on this connection
   const sent = useRef(new Set<string>()); // subscriptions made on this connection
@@ -93,10 +95,12 @@ export function useLiveSession(token: string | null, options: Options) {
       [sync],
   );
 
-  const bump = (groupId: string) => setEventVersions((v) => ({ ...v, [groupId]: (v[groupId] ?? 0) + 1 }));
   /** Notify if the bell is on, unless it was the user's own change (the server says who made it) */
   const wantsNotification = (groupId: string, actor: string | null) =>
     notifyRef.current.has(groupId) && actor !== latest.current.username;
+
+  /** True if a component could show the event as it is, so that nothing has to be loaded */
+  const applied = (msg: ServerMessage) => !isLoading() && [...listeners.current].some((apply) => apply(msg));
 
   function handle(msg: ServerMessage) {
     switch (msg.type) {
@@ -105,6 +109,7 @@ export function useLiveSession(token: string | null, options: Options) {
       case "pong":
         setDeadline(nowMs() + msg.payload.expiresIn * 1000);
         if (msg.type === "auth.ok") {
+          if (retries.current > 0) void reloadApp(); // what happened while disconnected was missed
           retries.current = 0;
           authed.current = true;
           setIsAdmin(msg.payload.isAdmin);
@@ -116,18 +121,18 @@ export function useLiveSession(token: string | null, options: Options) {
         }
         break;
       case "group.subscribe.ok":
-        bump(msg.payload.groupId); // subscribed first, then fetch: nothing can fall in between
+        void reloadGroup(msg.payload.groupId); // subscribed first, then fetch: nothing can fall in between
         break;
       case "group.deleted": {
         const { groupId } = msg.payload;
         sent.current.delete(groupId);
-        setGroupsVersion((v) => v + 1);
+        if (!applied(msg)) void reloadApp();
         if (wantsNotification(groupId, msg.payload.actor)) void notifyGroupEvent(msg).then(addLog);
         setNotify([...notifyRef.current].filter((id) => id !== groupId));
         break;
       }
       case "group.updated": // renamed: the group list shows the new name
-        setGroupsVersion((v) => v + 1);
+        if (!applied(msg)) void reloadApp();
         if (wantsNotification(msg.payload.groupId, msg.payload.actor)) void notifyGroupEvent(msg).then(addLog);
         break;
       case "group.task.created":
@@ -136,11 +141,11 @@ export function useLiveSession(token: string | null, options: Options) {
       case "group.series.created":
       case "group.series.updated":
       case "group.series.deleted":
-        bump(msg.payload.groupId);
+        if (!applied(msg)) void reloadGroup(msg.payload.groupId);
         if (wantsNotification(msg.payload.groupId, msg.payload.actor)) void notifyGroupEvent(msg).then(addLog);
         break;
       case "group.invited":
-        setGroupsVersion((v) => v + 1); // the new group appears in the sidebar
+        if (!applied(msg)) void reloadApp(); // the new group appears in the sidebar
         void notifyInvited(msg).then(addLog);
         break;
       case "notify.changed": {
@@ -211,10 +216,12 @@ export function useLiveSession(token: string | null, options: Options) {
     log,
     addLog,
     notifyIds,
-    eventVersions,
-    groupsVersion,
     ping: () => send("ping", {}),
-    reloadGroups: () => setGroupsVersion((v) => v + 1),
+    /** Offers every event to apply, until the returned function is called. Use it through useLiveEvents. */
+    listen: useCallback((apply: ApplyEvent) => {
+      listeners.current.add(apply);
+      return () => void listeners.current.delete(apply);
+    }, []),
     /** The group on screen, or null when there is none. It is subscribed to for as long as it is open. */
     openGroup: useCallback(
       (groupId: string | null) => {

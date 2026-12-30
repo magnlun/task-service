@@ -149,18 +149,26 @@ class RenameTests(TransactionTestCase):
         self.assertEqual(self.group.name, "Home")
 
     async def test_members_are_told(self):
-        _, token = await sync_to_async(AuthToken.objects.create)(self.anna)
-        ws = WebsocketCommunicator(application, "/ws/")
-        await ws.connect()
+        """Every member once, subscribed to the group or not. Nobody else."""
+        await self.group.members.aadd(self.bo)
+        outsider = await sync_to_async(get_user_model().objects.create_user)("cilla")
+        sockets = {}
+        for user in (self.anna, self.bo, outsider):
+            _, token = await sync_to_async(AuthToken.objects.create)(user)
+            ws = sockets[user.username] = WebsocketCommunicator(application, "/ws/")
+            await ws.connect()
+            await ws.send_json_to({"type": "auth", "id": "1", "payload": {"token": token}})
+            await ws.receive_json_from()
+        await sockets["anna"].send_json_to(
+            {"type": "group.subscribe", "id": "2", "payload": {"groupId": str(self.group.pk)}}
+        )
+        await sockets["anna"].receive_json_from()
 
-        async def request(type_, payload):
-            await ws.send_json_to({"type": type_, "id": "1", "payload": payload})
-            return await ws.receive_json_from()
-
-        await request("auth", {"token": token})
-        await request("group.subscribe", {"groupId": str(self.group.pk)})
         await sync_to_async(self.rename)("Stugan", self.anna)
-        msg = await ws.receive_json_from()
-        self.assertEqual(msg["type"], "group.updated")
-        self.assertEqual((msg["payload"]["data"]["name"], msg["payload"]["actor"]), ("Stugan", "anna"))
-        await ws.disconnect()
+        for name in ("anna", "bo"):
+            msg = await sockets[name].receive_json_from()
+            self.assertEqual(msg["type"], "group.updated")
+            self.assertEqual((msg["payload"]["data"]["name"], msg["payload"]["actor"]), ("Stugan", "anna"))
+        for ws in sockets.values():
+            self.assertTrue(await ws.receive_nothing())
+            await ws.disconnect()

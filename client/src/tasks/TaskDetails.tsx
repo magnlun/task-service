@@ -10,7 +10,7 @@ import DatePicker from "../ui/DatePicker";
 import {dateInputValue, endOfDay} from "../dates";
 import Button from "../ui/Button";
 import Subtasks from "./Subtasks";
-import {assignableNames} from "../hooks/useMembers";
+import {assignableNames} from "./assignable";
 import type {SubtaskChanges} from "../hooks/useGroupTasks";
 
 interface Props {

@@ -6,6 +6,8 @@
   html {
     color-scheme: light dark;
     @apply bg-white dark:bg-gray-900;
+    /* No bounce at the ends, and no browser pull to refresh, which restarts the app: see shell/PullToRefresh.tsx */
+    overscroll-behavior-y: none;
   }
 
   button:not(:disabled),

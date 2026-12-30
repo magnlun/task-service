@@ -1,13 +1,18 @@
-import {Outlet, useNavigate, useParams} from "@tanstack/react-router";
+import {Outlet, useNavigate, useParams, useRouterState} from "@tanstack/react-router";
 import {useGroups} from "../hooks/useGroups";
 import type {useLiveSession} from "../hooks/useLiveSession";
+import {useLiveEvents} from "../hooks/useLiveEvents";
+import {useReload} from "../hooks/useReload";
 import {useSecondsLeft} from "../hooks/useSecondsLeft";
+import type {AppData} from "../loaders";
 import {SessionContext} from "../session-context";
+import Muted from "../ui/Muted";
 import AppShell from "./AppShell";
 import ConnectionBanner from "./ConnectionBanner";
 import AdminTools from "./AdminTools";
 import SessionWarning from "./SessionWarning";
 import Sidebar from "./Sidebar";
+import PullToRefresh from "./PullToRefresh";
 import PushPrompt from "./PushPrompt";
 import {usePush} from "../hooks/usePush";
 import {askPermission} from "../notify";
@@ -19,19 +24,31 @@ interface Props {
     token: string;
     username: string;
     live: ReturnType<typeof useLiveSession>;
+    /** The groups and settings from the route loader. null until they are loaded. */
+    data: AppData | null;
     onLogout: () => void;
     onRenamed: (username: string) => void;
     /** Forget the session here only: the server has already ended it */
     onForget: () => void;
 }
 
+/** /groups/:groupId/tasks/:taskId is the same page as /groups/:groupId */
+const pageOf = (path: string | undefined) => path?.split("/").slice(1, 3).join("/");
+
 /** The layout when logged in: the group list on the left and the current page (the Outlet) in the middle */
-export default function SignedIn({ token, username, live, onLogout, onRenamed, onForget }: Props) {
-    const { groups, loaded, error, create, rename } = useGroups(token, live.groupsVersion);
+export default function SignedIn({ token, username, live, data, onLogout, onRenamed, onForget }: Props) {
+    const { groups, loaded, error, create, rename, apply } = useGroups(token, data?.groups);
+    useLiveEvents(live.listen, apply);
     const secondsLeft = useSecondsLeft(live.deadline);
     const selectedId = useParams({ strict: false }).groupId ?? null;
     const navigate = useNavigate();
-    const { settings, error: settingsError, update: updateSettings } = useSettings(token);
+    const { settings, error: settingsError, update: updateSettings } = useSettings(token, data?.settings);
+    const { reloadAll } = useReload();
+    // The router keeps the old page until the new one is loaded. Say that something is happening instead.
+    const opening = useRouterState({
+        select: ({ status, location, resolvedLocation }) =>
+            status === "pending" && pageOf(location.pathname) !== pageOf(resolvedLocation?.pathname),
+    });
 
     const device = usePush(token);
     const push = {
@@ -82,6 +99,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
     return (
         <SessionContext
             value={ { token, groups, groupsLoaded: loaded, renameGroup: rename, live, push, settings, settingsError, updateSettings, onRenamed, onAccountDeleted: accountDeleted } }>
+            <PullToRefresh onRefresh={ reloadAll }/>
             <AppShell
                 sidebar={
                     <Sidebar
@@ -100,7 +118,7 @@ export default function SignedIn({ token, username, live, onLogout, onRenamed, o
                 { showBanner && <ConnectionBanner/> }
                 { loaded && settings && <PushPrompt push={ push }/> }
                 <SessionWarning secondsLeft={ secondsLeft }/>
-                <Outlet/>
+                { opening ? <Muted>Laddar…</Muted> : <Outlet/> }
                 { live.isAdmin && (
                     <AdminTools connected={ live.connected } secondsLeft={ secondsLeft } log={ live.log }
                                 onPing={ live.ping } onLog={ live.addLog }/>

@@ -26,7 +26,7 @@ export default function AppShell({ sidebar, children }: { sidebar: ReactNode; ch
     }, [open]);
 
     return (
-        <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-900 dark:text-white">
+        <div className="min-h-dvh bg-white text-gray-900 dark:bg-gray-900 dark:text-white">
             <div className="sticky top-0 z-30 flex h-14 items-center gap-x-3 border-b border-gray-200 bg-white px-4 lg:hidden dark:border-white/10 dark:bg-gray-900">
                 <button
                     type="button"

@@ -1,11 +1,14 @@
-import {useNavigate, useParams, useSearch} from "@tanstack/react-router";
+import {getRouteApi, useNavigate, useParams, useRouterState} from "@tanstack/react-router";
 import {useState} from "react";
 import {errorText} from "../api";
 import type {Temporal} from "temporal-polyfill";
 import {monthParam, offsetFromMonthParam, offsetOfDate} from "../dates";
 import {TaskChanges, useGroupTasks} from "../hooks/useGroupTasks";
 import type {Group, RepeatInterval, Scope, Settings, TaskData} from "../types";
-import {useMembers} from "../hooks/useMembers";
+import {useLiveEvents} from "../hooks/useLiveEvents";
+import {useLoaded} from "../hooks/useLoaded";
+import {useReload} from "../hooks/useReload";
+import {useSession} from "../session-context";
 import GroupHeader from "./GroupHeader";
 import DetailPanel from "../ui/DetailPanel";
 import FlowTasks from "../tasks/FlowTasks";
@@ -27,8 +30,6 @@ import {AddPersonButton} from "./AddPersonButton";
 interface Props {
     token: string;
     group: Group;
-    /** Change this to reload members and tasks, e.g. when a group event arrives */
-    refreshKey: number;
     /** The user left or deleted the group */
     onGone: (group: Group) => void;
     onChooseView: (view: View) => void;
@@ -38,21 +39,23 @@ interface Props {
     settings: Settings | null;
 }
 
+const route = getRouteApi("/app/groups/$groupId");
+
 /** Everything about one group in the main panel */
-export default function GroupView({ token, group, settings, onChooseView, refreshKey, onGone, onShowDone, onRename }: Props) {
-    const { members, error: membersError, reload } = useMembers(token, group.id, refreshKey);
+export default function GroupView({ token, group, settings, onChooseView, onGone, onShowDone, onRename }: Props) {
+    const loaded = route.useLoaderData();
+    const { data: members, error: membersError } = useLoaded(loaded?.members);
+    const list = useGroupTasks(token, group.id, loaded?.tasks);
+    useLiveEvents(useSession().live.listen, list.apply);
+    const { reloadGroup } = useReload();
+    const reload = () => void reloadGroup(group.id);
     const [actionError, setActionError] = useState("");
-    const [createdCount, setCreatedCount] = useState(0);
     const navigate = useNavigate();
     // The address says which month and which task: /groups/:groupId/tasks/:taskId?month=2026-12
-    const search = useSearch({ from: "/groups/$groupId" });
-    const offset = offsetFromMonthParam(search.month);
+    // The month is read from where the user is going, so that it changes at once and its tasks follow when they are loaded
+    const offset = offsetFromMonthParam(useRouterState({ select: (state) => state.location.search.month }));
     const view: View = settings?.defaultView === "flow" ? "flow" : "month";
     const taskId = useParams({ strict: false }).taskId ?? null;
-    const list = useGroupTasks(token, group.id, refreshKey + createdCount, view === "flow" ? { flow: true } : {
-        flow: false,
-        offset
-    });
     const selected = list.tasks?.find((t) => t.id === taskId) ?? null;
 
     const params = { groupId: group.id };
@@ -156,7 +159,7 @@ export default function GroupView({ token, group, settings, onChooseView, refres
                 <MemberList members={ members }/>
                 <Message text={ actionError || membersError }/>
             </div>
-            <NewTask token={ token } groupId={ group.id } onCreated={ () => setCreatedCount((n) => n + 1) }/>
+            <NewTask token={ token } groupId={ group.id } onCreated={ reload }/>
             { view === "flow" ? (
                 <FlowTasks list={ list } selectedId={ selected?.id ?? null } onOpen={ toggleTask }
                            showDone={ settings?.showDone ?? DEFAULTS.showDone }/>

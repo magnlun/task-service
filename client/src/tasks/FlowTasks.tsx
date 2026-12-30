@@ -1,5 +1,6 @@
 import {useState} from "react";
-import {FLOW_MAX_TASKS, type useGroupTasks} from "../hooks/useGroupTasks";
+import type {useGroupTasks} from "../hooks/useGroupTasks";
+import {FLOW_MAX_TASKS} from "./task-data";
 import { Temporal } from "temporal-polyfill";
 import Message from "../ui/Message";
 import Muted from "../ui/Muted";

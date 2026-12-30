@@ -1,3 +1,4 @@
+import { getRouteApi } from "@tanstack/react-router";
 import type { SessionLength } from "../types";
 import { useAccount } from "../hooks/useAccount";
 import { useSession } from "../session-context";
@@ -24,10 +25,12 @@ const VIEWS: { value: View; label: string }[] = [
     { value: "flow", label: "Flöde" },
 ];
 
+const route = getRouteApi("/app/settings");
+
 /** The page at /settings */
 export default function SettingsPage() {
     const { token, live, push, settings, settingsError, updateSettings, onRenamed, onAccountDeleted } = useSession();
-    const { account, loadError, saveProfile, changePassword, deleteAccount, linkProvider, unlinkProvider } = useAccount(token, onRenamed);
+    const { account, loadError, saveProfile, changePassword, deleteAccount, linkProvider, unlinkProvider } = useAccount(token, route.useLoaderData(), onRenamed);
     if (!settings) return <Muted>Laddar…</Muted>;
 
     return (

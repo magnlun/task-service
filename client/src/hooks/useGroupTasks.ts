@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import type { Temporal } from "temporal-polyfill";
-import { monthRange, parseTime, rangeFromToday } from "../dates";
-import type {GroupTasksResponse, RepeatInterval, Scope, SubtaskData, TaskData, TaskJson} from "../types";
+import type { Loaded } from "../loaders";
+import { parseTask } from "../tasks/task-data";
+import type {RepeatInterval, Scope, ServerMessage, SubtaskData, TaskData, TaskJson} from "../types";
+import { useLoaded } from "./useLoaded";
+import { useReload } from "./useReload";
 
 /** What can be changed in a task. assignee is a username, null for nobody; dueDate is null for none. */
 export interface TaskChanges {
@@ -14,52 +16,11 @@ export interface TaskChanges {
 /** What can be changed in a subtask. assignee is a username, null for nobody. */
 export type SubtaskChanges = Partial<Pick<SubtaskData, "title" | "done" | "assignee">>;
 
-/** How far ahead the flow view looks */
-export const FLOW_MONTHS = 3;
-export const FLOW_MAX_TASKS = 50;
-
-/** A task from the server, with its times parsed */
-export const parseTask = (json: TaskJson): TaskData => ({
-  ...json,
-  dueDate: parseTime(json.dueDate),
-  seriesEndsAt: parseTime(json.seriesEndsAt),
-});
-
-/** Which tasks to fetch: a month (offset: months from now, 0 is this month), or the flow: today and on, plus what is overdue */
-export type TaskWindow = { flow: false; offset: number } | { flow: true };
-
-/** One month of a group's tasks (recurring ones expanded), and ticking them off. */
-export function useGroupTasks(token: string, groupId: string, refreshKey: number, range: TaskWindow) {
-  const [tasks, setTasks] = useState<TaskData[] | null>(null);
-  const [error, setError] = useState("");
-  const [reloads, setReloads] = useState(0);
-
-  useEffect(() => {
-    let stale = false; // ignore answers to requests that a newer one has replaced
-    const query = new URLSearchParams();
-    if (range.flow) {
-      const { start, end } = rangeFromToday(FLOW_MONTHS);
-      query.set("start", start);
-      query.set("end", end);
-      query.set("overdue", "1"); // one-off tasks that are past due and not done
-    } else {
-      const { start, end } = monthRange(range.offset);
-      query.set("start", start);
-      query.set("end", end);
-    }
-    api<GroupTasksResponse>(`/api/groups/${groupId}/tasks/?${query}`, { token })
-      .then((data) => {
-        if (stale) return;
-        setTasks(data.tasks.map(parseTask));
-        setError("");
-      })
-      .catch((err) => !stale && setError(errorText(err)));
-    return () => {
-      stale = true;
-    };
-  }, [token, groupId, range.flow, range.flow ? 0 : range.offset, refreshKey, reloads]);
-
-  const reload = () => setReloads((n) => n + 1);
+/** The tasks of a group that its route has loaded, and ticking them off. */
+export function useGroupTasks(token: string, groupId: string, loaded: Loaded<TaskData[]> | undefined) {
+  const { data: tasks, setData: setTasks, error, setError } = useLoaded(loaded);
+  const { reloadGroup } = useReload();
+  const reload = () => void reloadGroup(groupId);
   const taskUrl = (task: TaskData) => `/api/groups/${groupId}/tasks/${task.id}/`;
   /** A request that answers with a task */
   const taskApi = (path: string, options: Parameters<typeof api>[1]) => api<TaskJson>(path, options).then(parseTask);
@@ -68,6 +29,19 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
 
   const replace = (id: string, change: (task: TaskData) => TaskData) =>
     setTasks((list) => list?.map((t) => (t.id === id ? change(t) : t)) ?? null);
+
+  /**
+   * Shows a changed task from a live event. False if the list has to be loaded instead (see useLiveEvents): the task
+   * is not in it, its date moved it, or it is an occurrence that went back to what its series says.
+   */
+  function apply(msg: ServerMessage): boolean {
+    if (msg.type !== "group.task.updated" || msg.payload.groupId !== groupId || msg.payload.data.reverted) return false;
+    const changed = parseTask(msg.payload.data);
+    const shown = tasks?.find((t) => t.id === changed.id);
+    if (!shown || shown.dueDate?.epochMilliseconds !== changed.dueDate?.epochMilliseconds) return false;
+    replace(changed.id, () => changed);
+    return true;
+  }
 
   /**
    * Sends a request. If it succeeds the error is cleared and done() gets the answer; if not, undo() takes back
@@ -194,7 +168,7 @@ export function useGroupTasks(token: string, groupId: string, refreshKey: number
     );
 
   return {
-    tasks, error, toggleDone, update, updateSeries, remove, makeRecurring, setSeriesEnd,
+    tasks, error, apply, toggleDone, update, updateSeries, remove, makeRecurring, setSeriesEnd,
     addSubtask, updateSubtask, removeSubtask,
   };
 }

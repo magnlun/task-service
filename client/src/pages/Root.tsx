@@ -1,7 +1,8 @@
-import {useNavigate, useRouterState} from "@tanstack/react-router";
+import {useMatch, useNavigate, useRouterState} from "@tanstack/react-router";
 import {useEffect} from "react";
 import {useAuth} from "../hooks/useAuth";
 import {useLiveSession} from "../hooks/useLiveSession";
+import {useReload} from "../hooks/useReload";
 import AuthPage from "../auth/AuthPage";
 import ConnectingScreen from "../shell/ConnectingScreen";
 import SignedIn from "../shell/SignedIn";
@@ -22,6 +23,14 @@ export default function Root() {
     useEffect(() => {
         if (auth.token !== null && onAuthPath) void navigate({ to: "/", replace: true });
     }, [auth.token, onAuthPath, navigate]);
+
+    // The loaders have run for someone else, or for nobody: this user logged in after that
+    const loaded = useMatch({ from: "/app", shouldThrow: false })?.loaderData;
+    const outdated = loaded !== undefined && (loaded?.token ?? null) !== auth.token;
+    const { reloadAll } = useReload();
+    useEffect(() => {
+        if (auth.token !== null && outdated) void reloadAll();
+    }, [auth.token, outdated, reloadAll]);
 
     if (auth.token === null || link) {
         return (
@@ -48,6 +57,7 @@ export default function Root() {
         );
     }
     if (!live.hasConnected) return <ConnectingScreen onCancel={ auth.logout }/>;
-    return <SignedIn token={ auth.token } username={ auth.username } live={ live } onLogout={ auth.logout }
+    return <SignedIn token={ auth.token } username={ auth.username } live={ live }
+                     data={ outdated ? null : loaded ?? null } onLogout={ auth.logout }
                      onRenamed={ auth.rename } onForget={ auth.forget }/>;
 }

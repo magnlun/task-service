@@ -56,7 +56,7 @@ export default function AuthPage({
     useEffect(onClearError, [view]); // eslint-disable-line react-hooks/exhaustive-deps
     if (awaiting && view !== "confirm") {
         return (
-            <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
+            <main className="grid min-h-dvh place-items-center bg-white px-4 dark:bg-gray-900">
                 <CheckEmail awaiting={ awaiting } onResend={ onResendConfirmation } onBack={ onStopAwaiting }/>
             </main>
         );
@@ -64,7 +64,7 @@ export default function AuthPage({
     // Not over the pages for a forgotten password: the link is still made when the user then logs in
     if (pendingLink && (view === "login" || view === "register")) {
         return (
-            <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
+            <main className="grid min-h-dvh place-items-center bg-white px-4 dark:bg-gray-900">
                 <LinkAccount link={ pendingLink } busy={ busy } error={ error } onLogin={ onLogin }
                              onProvider={ onProvider } onCancel={ onCancelLink }/>
             </main>
@@ -72,14 +72,14 @@ export default function AuthPage({
     }
     if (externalNeedsEmail) {
         return (
-            <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
+            <main className="grid min-h-dvh place-items-center bg-white px-4 dark:bg-gray-900">
                 <ExternalEmail busy={ busy } error={ error } onSubmit={ onExternalEmail }
                                onCancel={ onExternalCancel }/>
             </main>
         );
     }
     return (
-        <main className="grid min-h-screen place-items-center bg-white px-4 dark:bg-gray-900">
+        <main className="grid min-h-dvh place-items-center bg-white px-4 dark:bg-gray-900">
             { view === "login" &&
                 <Login busy={ busy } error={ error } onLogin={ onLogin } onProvider={ onProvider }/> }
             { view === "register" &&

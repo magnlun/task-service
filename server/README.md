@@ -51,7 +51,7 @@ group.invited: {"groupId","name","invitedBy"}.
 - group.subscribe / group.unsubscribe {"groupId"}
 - task.list {"start","end","groupId"}
 Notiser: group.task.created|updated|deleted, group.series.created|updated|deleted
-group.updated (bytt namn, data {"id","name"}) och group.deleted. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
+group.updated (bytt namn, data {"id","name"}) och group.deleted. group.updated går till alla medlemmars öppna appar, även utan group.subscribe. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
 `actor` är användarnamnet som gjorde ändringen (null om det inte skedde via API:t eller WebSocket,
 t.ex. i admin), så att en klient kan hoppa över notisen till den som själv gjorde ändringen.
 
