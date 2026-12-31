@@ -172,3 +172,34 @@ Varje uppgift har "subtasks": [{"id","title","done","assignee"}] i ordning. Alla
 Alla tre svarar med hela uppgiften, och andra medlemmar får group.task.updated.
 Uppgiftens egen status ändras inte när alla deluppgifter är klara.
 Deluppgifterna följer med när en serie flyttas eller delas, och när en uppgift görs återkommande.
+
+## Testa på PythonAnywhere (med klienten på Netlify)
+ASGI-stödet där är i beta och Daphne avråds, så servern körs med Uvicorn (dependency-gruppen pythonanywhere).
+Inställningar: config/settings/pythonanywhere.py (som prod, men SQLite). Docker-uppsättningen påverkas inte.
+
+I en Bash-konsol på PythonAnywhere, efter att ha skapat en API-token under Account:
+
+    git clone -b pythonanywhere <repots adress> ~/task-service
+    cd ~/task-service/server
+    pip install --user --upgrade uv pythonanywhere
+    export UV_PROJECT_ENVIRONMENT=~/.virtualenvs/tasks
+    uv sync --locked --no-dev --no-install-project --group pythonanywhere --no-cache
+    cp .env.pythonanywhere.example .env    # fyll i värdena
+    set -a; source .env; set +a            # manage.py läser inte .env själv
+    ~/.virtualenvs/tasks/bin/python manage.py migrate
+    ~/.virtualenvs/tasks/bin/python manage.py createsuperuser
+    pa website create --domain $USER.pythonanywhere.com --command "$HOME/.virtualenvs/tasks/bin/uvicorn --app-dir $HOME/task-service/server --env-file $HOME/task-service/server/.env --uds \${DOMAIN_SOCKET} config.asgi:application"
+
+- Saknas Python 3.14 försöker uv ladda ned den.
+- EU-konton har adressen <användare>.eu.pythonanywhere.com.
+- Efter en ändring: git pull, uv sync och migrate som ovan, sedan pa website reload --domain <adressen>.
+- Loggar: /var/log/<adressen>.error.log och .server.log.
+- Kör bara en process (inget --workers): in-memory-lagret fungerar inte över flera.
+- Admin fungerar på PythonAnywhere-adressen men saknar formatering, eftersom statiska filer inte serveras.
+
+Testa WebSocket först, i webbläsarens konsol. Utan token ska den öppnas och stängas med kod 4401 efter 10 s:
+
+    const ws = new WebSocket("wss://<adressen>/ws/"); ws.onopen = () => console.log("öppen"); ws.onclose = (e) => console.log(e.code)
+
+Klienten: byt YOURUSERNAME i netlify.toml (två ställen), pusha och koppla grenen till en sajt på Netlify.
+Sätt SITE_URL i .env till sajtens adress och ladda om servern.

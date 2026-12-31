@@ -166,7 +166,8 @@ export function useLiveSession(token: string | null, options: Options) {
     if (!token) return;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${scheme}://${location.host}/ws/`);
+    // VITE_WS_URL is set when the server has another address than the page (see netlify.toml)
+    const ws = new WebSocket(import.meta.env.VITE_WS_URL || `${scheme}://${location.host}/ws/`);
     socket.current = ws;
     ws.onopen = () => send("auth", { token });
     ws.onmessage = (e: MessageEvent<string>) => {
