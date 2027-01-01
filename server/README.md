@@ -48,10 +48,12 @@ tasks.services.materialize(series, occurrence_at) och redigera sedan i admin.
 Skapa en Task group i admin och lägg till medlemmar.
 auth.ok innehåller även {"isAdmin"} (is_staff). Klienten visar adminverktygen bara för dem.
 group.invited: {"groupId","name","invitedBy"}.
+group.created: {"groupId","name"}, till skaparens alla öppna appar.
+group.left: {"groupId"}, till alla öppna appar hos den som lämnat gruppen eller tagits bort ur den.
 - group.subscribe / group.unsubscribe {"groupId"}
 - task.list {"start","end","groupId"}
 Notiser: group.task.created|updated|deleted, group.series.created|updated|deleted
-group.updated (bytt namn, data {"id","name"}) och group.deleted. group.updated går till alla medlemmars öppna appar, även utan group.subscribe. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
+group.updated (bytt namn, data {"id","name"}) och group.deleted. group.updated och group.deleted går till alla medlemmars öppna appar, även utan group.subscribe. Payload: {"groupId","data","actor"}. Hämta om listan vid series-händelser.
 `actor` är användarnamnet som gjorde ändringen (null om det inte skedde via API:t eller WebSocket,
 t.ex. i admin), så att en klient kan hoppa över notisen till den som själv gjorde ändringen.
 

@@ -131,6 +131,15 @@ export function useLiveSession(token: string | null, options: Options) {
         setNotify([...notifyRef.current].filter((id) => id !== groupId));
         break;
       }
+      case "group.created": // by the user, perhaps in another window, so there is nothing to notify about
+        if (!applied(msg)) void reloadApp();
+        break;
+      case "group.left": {
+        const { groupId } = msg.payload;
+        if (!applied(msg)) void reloadApp();
+        setNotify([...notifyRef.current].filter((id) => id !== groupId));
+        break;
+      }
       case "group.updated": // renamed: the group list shows the new name
         if (!applied(msg)) void reloadApp();
         if (wantsNotification(msg.payload.groupId, msg.payload.actor)) void notifyGroupEvent(msg).then(addLog);

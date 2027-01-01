@@ -172,3 +172,73 @@ class RenameTests(TransactionTestCase):
         for ws in sockets.values():
             self.assertTrue(await ws.receive_nothing())
             await ws.disconnect()
+
+
+class OpenAppsTests(TransactionTestCase):
+    """A group comes and goes in every open app of the user, not only the one where it happened."""
+
+    def setUp(self):
+        self.anna = get_user_model().objects.create_user("anna")
+        self.bo = get_user_model().objects.create_user("bo")
+        self.group = TaskGroup.objects.create(name="Home")
+        self.group.members.add(self.anna)
+        self.url = f"/api/groups/{self.group.pk}/"
+
+    async def open_app(self, user):
+        _, token = await sync_to_async(AuthToken.objects.create)(user)
+        ws = WebsocketCommunicator(application, "/ws/")
+        await ws.connect()
+        await ws.send_json_to({"type": "auth", "id": "1", "payload": {"token": token}})
+        await ws.receive_json_from()
+        return ws
+
+    async def call(self, method, url, user, data=None):
+        _, token = await sync_to_async(AuthToken.objects.create)(user)
+        return await sync_to_async(getattr(self.client, method))(
+            url, data, content_type="application/json", headers={"authorization": f"Token {token}"}
+        )
+
+    async def expect(self, sockets, type_, payload, others=()):
+        """Each of sockets gets this once, and nothing more. The others get nothing."""
+        for ws in sockets:
+            msg = await ws.receive_json_from()
+            self.assertEqual((msg["type"], msg["payload"]), (type_, payload))
+        for ws in (*sockets, *others):
+            self.assertTrue(await ws.receive_nothing())
+            await ws.disconnect()
+
+    async def test_created(self):
+        windows = [await self.open_app(self.anna), await self.open_app(self.anna)]
+        other = await self.open_app(self.bo)
+        res = await self.call("post", "/api/groups/", self.anna, {"name": "Stugan"})
+        self.assertEqual(res.status_code, 201)
+        await self.expect(windows, "group.created", {"groupId": res.json()["id"], "name": "Stugan"}, [other])
+
+    async def test_deleted(self):
+        windows = [await self.open_app(self.anna), await self.open_app(self.anna)]
+        other = await self.open_app(self.bo)
+        key = {"groupId": str(self.group.pk)}
+        await windows[0].send_json_to({"type": "group.subscribe", "id": "2", "payload": key})  # must not get it twice
+        await windows[0].receive_json_from()
+        self.assertEqual((await self.call("delete", self.url, self.anna)).status_code, 204)
+        payload = {**key, "data": {"id": str(self.group.pk)}, "actor": "anna"}
+        await self.expect(windows, "group.deleted", payload, [other])
+
+    async def test_left(self):
+        await self.group.members.aadd(self.bo)
+        windows = [await self.open_app(self.bo), await self.open_app(self.bo)]
+        other = await self.open_app(self.anna)
+        self.assertEqual((await self.call("delete", self.url + "members/me/", self.bo)).status_code, 204)
+        await self.expect(windows, "group.left", {"groupId": str(self.group.pk)}, [other])
+
+    async def test_removed_however_it_is_done(self):
+        for remove in (
+            lambda: self.group.members.set([self.anna]),  # what the admin does
+            lambda: self.bo.task_groups.remove(self.group),
+            lambda: self.bo.task_groups.clear(),
+            lambda: self.group.members.clear(),
+        ):
+            await sync_to_async(self.group.members.set)([self.bo])
+            ws = await self.open_app(self.bo)
+            await sync_to_async(remove)()
+            await self.expect([ws], "group.left", {"groupId": str(self.group.pk)})
