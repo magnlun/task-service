@@ -154,7 +154,7 @@ function Calendar({ selected, onSelect, withTime = false, onDone }: CalendarProp
                         type="time"
                         value={ time.toString({ smallestUnit: "minute" }) }
                         onChange={ (e) => changeTime(e.target.value) }
-                        className="rounded-md bg-white px-2 py-1 text-sm text-gray-900 outline-1 -outline-offset-1 outline-gray-300 [color-scheme:light] focus:outline-2 focus:outline-indigo-600 dark:bg-white/5 dark:text-white dark:outline-white/10 dark:[color-scheme:dark]"
+                        className="rounded-md bg-white px-2 py-1 text-sm pointer-coarse:text-base/5 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 [color-scheme:light] focus:outline-2 focus:outline-indigo-600 dark:bg-white/5 dark:text-white dark:outline-white/10 dark:[color-scheme:dark]"
                     />
                 </label>
             ) }
