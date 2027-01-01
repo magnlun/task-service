@@ -8,11 +8,11 @@
 [build.environment]
   NODE_VERSION = "22"
   # The browser connects straight to the server: Netlify does not proxy WebSockets
-  VITE_WS_URL = "wss://taskservice.pythonanywhere.com/ws/"
+  VITE_WS_URL = "wss://taskservice.eu.pythonanywhere.com/ws/"
 
 [[redirects]]
   from = "/api/*"
-  to = "https://taskservice.pythonanywhere.com/api/:splat"
+  to = "https://taskservice.eu.pythonanywhere.com/api/:splat"
   status = 200
   force = true
 
