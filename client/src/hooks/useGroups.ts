@@ -45,8 +45,10 @@ export function useGroups(token: string, loaded: Loaded<Group[]> | undefined) {
         return true;
       }
       case "group.deleted":
+      case "group.left":
         setGroups((list) => list && list.filter((g) => g.id !== msg.payload.groupId));
         return true;
+      case "group.created":
       case "group.invited": {
         const { groupId, name } = msg.payload;
         setGroups((list) => list && sortGroups([...list.filter((g) => g.id !== groupId), { id: groupId, name }]));

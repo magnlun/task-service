@@ -1,8 +1,9 @@
 from django.db import transaction
 from django.db.models import Q
-from django.db.models.signals import m2m_changed, post_delete, post_save, pre_save
+from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
+from realtime.push import send_to_user
 from realtime.webpush import push_group_event
 
 from .actor import current_actor
@@ -86,9 +87,12 @@ def group_saved(sender, instance, created, **kwargs):
     transaction.on_commit(publish)
 
 
-@receiver(post_delete, sender=TaskGroup)
+@receiver(pre_delete, sender=TaskGroup)
 def group_deleted(sender, instance, **kwargs):
-    notify(instance.pk, "group.deleted", {"id": str(instance.pk)})
+    """All members are told, not only subscribers: the group is in their lists. Before the delete, while it has members."""
+    group_id, member_ids = instance.pk, list(instance.members.values_list("pk", flat=True))
+    data, actor = {"id": str(group_id)}, current_actor()
+    transaction.on_commit(lambda: publish_to_members(group_id, member_ids, "group.deleted", data, actor))
 
 
 def unassign_non_members(group):
@@ -120,3 +124,19 @@ def members_removed(sender, instance, action, reverse, pk_set, **kwargs):
             unassign_non_members(group)
     else:
         unassign_non_members(instance)
+
+
+@receiver(m2m_changed, sender=TaskGroup.members.through)
+def tell_leavers(sender, instance, action, reverse, pk_set, **kwargs):
+    """Whoever left a group, or was removed from it, gets group.left in every open app, so it goes from their lists."""
+    if action == "post_remove":
+        pks = pk_set
+    elif action == "pre_clear":  # nothing is given for a clear, so look before it happens
+        pks = list((instance.task_groups if reverse else instance.members).values_list("pk", flat=True))
+    else:
+        return
+    for pk in pks:
+        user_id, group_id = (instance.pk, pk) if reverse else (pk, instance.pk)
+        transaction.on_commit(
+            lambda user_id=user_id, group_id=group_id: send_to_user(user_id, "group.left", {"group_id": str(group_id)})
+        )

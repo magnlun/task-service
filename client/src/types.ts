@@ -88,6 +88,10 @@ export type GroupUpdatedEvent = Envelope<{
 }, "group.updated">;
 export type GroupEvent = GroupTaskEvent | GroupSeriesEvent | GroupDeletedEvent | GroupUpdatedEvent;
 
+/** The user created a group, in this window or another one */
+export type GroupCreatedMessage = Envelope<{ groupId: string; name: string }, "group.created">;
+/** The user is no longer a member: left the group, in this window or another one, or was removed from it */
+export type GroupLeftMessage = Envelope<{ groupId: string }, "group.left">;
 export type GroupInvitedMessage = Envelope<{ groupId: string; name: string; invitedBy: string }, "group.invited">;
 
 /** The messages the client handles. Other types may arrive and are only logged. */
@@ -98,6 +102,8 @@ export type ServerMessage =
     | Envelope<SessionPayload, "session.renewed">
     | Envelope<SessionPayload & { isAdmin: boolean; notifyGroupIds: string[] }, "auth.ok">
     | Envelope<{ groupId: string; on: boolean }, "notify.changed">
+    | GroupCreatedMessage
+    | GroupLeftMessage
     | GroupInvitedMessage
     | GroupEvent;
 

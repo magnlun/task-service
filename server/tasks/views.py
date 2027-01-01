@@ -92,7 +92,10 @@ class TaskGroupList(ActorMixin, generics.ListCreateAPIView):
         return TaskGroup.objects.filter(members=self.request.user).order_by("name")
 
     def perform_create(self, serializer):
-        serializer.save().members.add(self.request.user)
+        group = serializer.save()
+        group.members.add(self.request.user)
+        # The user's other open apps show it too
+        send_to_user(self.request.user.pk, "group.created", {"group_id": str(group.pk), "name": group.name})
 
 
 class GroupDetail(ActorMixin, APIView):
