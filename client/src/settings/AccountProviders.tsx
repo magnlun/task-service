@@ -18,8 +18,8 @@ export default function AccountProviders({ account, onLink, onUnlink }: Props) {
     if (providers.length === 0) return null;
     const canLeave = account.hasPassword || account.identities.length > 1; // there must be another way in
 
-    async function run(action: () => Promise<void>) {
-        setBusy(true);
+    async function run(action: () => Promise<void>, lock = true) {
+        if (lock) setBusy(true);
         setError("");
         try {
             await action();
@@ -35,7 +35,7 @@ export default function AccountProviders({ account, onLink, onUnlink }: Props) {
             <h2 className="text-sm/6 font-semibold">Inloggning med andra tjänster</h2>
             <Muted className="mb-2">Koppla ett konto så kan du logga in med det i stället för lösenord.</Muted>
             <ul className="space-y-2">
-                {providers.map(({ id, label, Icon }) => {
+                {providers.map(({ id, label, restartable, Icon }) => {
                     const linked = account.identities.includes(id);
                     return (
                         <li key={id} className="flex items-center gap-x-3">
@@ -48,7 +48,7 @@ export default function AccountProviders({ account, onLink, onUnlink }: Props) {
                                     </Button>
                                 )
                             ) : (
-                                <Button type="button" disabled={busy} onClick={() => void run(() => onLink(id))}>
+                                <Button type="button" disabled={busy} onClick={() => void run(() => onLink(id), !restartable)}>
                                     Koppla
                                 </Button>
                             )}

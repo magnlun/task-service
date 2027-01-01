@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "../api";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
 import { unsubscribe } from "../push";
@@ -50,8 +50,10 @@ export function useAuth() {
   const [pendingExternal, setPendingExternal] = useState<string | null>(null);
   const [awaiting, setAwaiting] = useState<AwaitingConfirmation | null>(null);
   const [pendingLink, setPendingLink] = useState<PendingLink | null>(takePendingLink);
+  const attempt = useRef(0); // the latest sign-in with a service. The answer to an earlier one is ignored.
 
   function start(next: Session) {
+    attempt.current += 1; // logged in, so a popup that is still open is too late
     saveSession(next);
     setSession(next);
   }
@@ -159,7 +161,8 @@ export function useAuth() {
     } catch {
       /* then only the linking is lost */
     }
-    await finishProviderLogin(providerId, providers.find((p) => p.id === providerId)?.credential("login"));
+    const provider = providers.find((p) => p.id === providerId);
+    await finishProviderLogin(providerId, provider?.credential("login"), provider?.restartable);
     takePendingLink(); // still here, so it was not needed
   }
 
@@ -173,12 +176,14 @@ export function useAuth() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The service gives an ID token, which the server checks and swaps for a session like any login */
-  async function finishProviderLogin(providerId: string, answer: Promise<string | null> | undefined) {
-    setBusy(true);
+  async function finishProviderLogin(providerId: string, answer: Promise<string | null> | undefined, restartable = false) {
+    const mine = ++attempt.current;
+    if (!restartable) setBusy(true);
     setError("");
     try {
       const credential = await answer;
-      if (!credential) return;
+      if (!credential || mine !== attempt.current) return;
+      setBusy(true);
       const res = await api<ExternalAnswer>(`/api/login/${providerId}/`, { method: "POST", body: { credential } })
       if ("needsEmail" in res) {
         setPendingExternal(res.pending);
@@ -241,6 +246,7 @@ export function useAuth() {
     cancelExternal,
     pendingLink,
     cancelLink: () => {
+      attempt.current += 1; // a popup that is still open would link it after all
       setPendingLink(null);
       setError("");
     },

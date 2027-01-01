@@ -15,6 +15,11 @@ export interface Provider {
     /** Opens the provider's sign-in and resolves to what the server needs to check, or null if the user gave up */
     credential: (purpose: Purpose) => Promise<string | null>;
     /**
+     * credential() may be called again while it waits, and the first call then resolves to null. For a service that does
+     * not say when the user closes the popup: the buttons stay on meanwhile, so the user can try again.
+     */
+    restartable?: boolean;
+    /**
      * For a service that is opened in this window instead of a popup: the app then starts over when the user is back.
      * Gives what credential() would have, once, or null if the app was not started that way (for this purpose).
      */
