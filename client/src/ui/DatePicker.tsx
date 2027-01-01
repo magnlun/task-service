@@ -52,7 +52,7 @@ export default function DatePicker({ label, value, onChange, min, clearLabel, di
                     e.preventDefault(); // inside a form, Enter would submit it before the date has been taken in
                     commit(draft);
                 }}
-                className="block min-w-0 rounded-md bg-white px-3 py-1.5 text-sm/6 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 disabled:opacity-50 dark:bg-white/5 dark:text-white dark:outline-white/10 dark:scheme-dark dark:focus:outline-indigo-500"
+                className="block min-w-0 rounded-md bg-white px-3 py-1.5 text-sm/6 pointer-coarse:text-base/6 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 disabled:opacity-50 dark:bg-white/5 dark:text-white dark:outline-white/10 dark:scheme-dark dark:focus:outline-indigo-500"
             />
             {clearLabel && value && (
                 <button
