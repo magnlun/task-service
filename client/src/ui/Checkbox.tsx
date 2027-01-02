@@ -3,6 +3,7 @@ interface Props {
   /** Names the box for screen readers */
   title: string;
   onChange: () => void;
+  id?: string;
 }
 
 /**
@@ -10,7 +11,7 @@ interface Props {
  * and screen readers work as before. The input is invisible and never changes size, so every
  * click on it counts. The circle and the checkmark that you see are drawn by the span next to it.
  */
-export default function Checkbox({ checked, title, onChange }: Props) {
+export default function Checkbox({ checked, title, onChange, id }: Props) {
   return (
       <span className="relative inline-flex size-7 shrink-0">
       <input
@@ -19,6 +20,7 @@ export default function Checkbox({ checked, title, onChange }: Props) {
           onChange={onChange}
           aria-label={title}
           className="peer absolute inset-0 z-10 size-full cursor-pointer appearance-none rounded-full opacity-0"
+          id={id}
       />
         {/* What you see. The peer-* classes react to the input's state. */}
         <span

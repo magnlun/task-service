@@ -1,17 +1,16 @@
 import {describeRule} from "../recurrence";
-import type { Temporal } from "temporal-polyfill";
+import type {Temporal} from "temporal-polyfill";
 import type {RepeatInterval, SubtaskData, TaskData} from "../types";
-import DateTimePicker from "../ui/DateTimePicker";
 import DetailRow from "../ui/DetailRow";
 import Muted from "../ui/Muted";
 import Checkbox from "../ui/Checkbox";
 import MakeRecurring from "./MakeRecurring";
 import DatePicker from "../ui/DatePicker";
 import {dateInputValue, endOfDay} from "../dates";
-import Button from "../ui/Button";
 import Subtasks from "./Subtasks";
-import {assignableNames} from "./assignable";
 import type {SubtaskChanges} from "../hooks/useGroupTasks";
+import { useId } from 'react';
+
 
 interface Props {
     task: TaskData;
@@ -44,12 +43,16 @@ export default function TaskDetails({
                                         onDeleteSubtask,
                                     }: Props) {
 
+    const statusCheckboxId = useId();
     return (
         <dl className="space-y-5 text-sm/6">
             <DetailRow label="Status">
         <span className="flex items-center gap-x-2">
-          <Checkbox checked={ task.status === "done" } title={ task.title } onChange={ onToggle }/>
+          <Checkbox checked={ task.status === "done" } title={ task.title } onChange={ onToggle }
+                    id={ statusCheckboxId }/>
+            <label htmlFor={ statusCheckboxId } className={"select-none"}>
             { task.status === "done" ? "Klar" : "Inte klar" }
+            </label>
         </span>
             </DetailRow>
             <DetailRow label="Deluppgifter">

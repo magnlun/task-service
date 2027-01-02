@@ -3,15 +3,15 @@ import { loadAccount, loadApp, loadGroup } from "./loaders";
 import GroupPage from "./pages/GroupPage";
 import Muted from "./ui/Muted";
 import NoGroupSelected from "./pages/NoGroupSelected";
+import { setOnNewData } from "./queries";
 import Root from "./pages/Root";
 import SettingsPage from "./pages/SettingsPage";
 
 const rootRoute = createRootRoute({ component: Root });
 
 /*
- * The pages of a logged-in user. The loaders fetch what they show: when a page is opened, and when useReload asks for
- * it (a live event, a pull to refresh), never by themselves for a page that is already open. Nothing is kept for a
- * page that was left, so it is always fetched again.
+ * The pages of a logged-in user. The loaders answer from the query cache when they can and fetch in the background
+ * (see queries.ts), so the router keeps no cache of its own: it runs the loader every time a page is opened.
  */
 const fresh = { staleTime: Infinity, gcTime: 0 };
 
@@ -24,6 +24,7 @@ const appRoute = createRoute({
   // Shown from the start: Root must be there to connect while this loads
   pendingComponent: () => <Muted>Laddar…</Muted>,
   pendingMs: 0,
+  pendingMinMs: 0, // and gone as soon as there is something to show (the default keeps it for 500 ms)
 });
 
 const indexRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: NoGroupSelected });
@@ -45,7 +46,7 @@ const groupRoute = createRoute({
   }),
   loaderDeps: ({ search }) => ({ month: search.month }),
   loader: ({ params, deps, parentMatchPromise }) =>
-    loadGroup(params.groupId, deps.month, parentMatchPromise.then((app) => app.loaderData)),
+      loadGroup(params.groupId, deps.month, parentMatchPromise.then((app) => app.loaderData)),
   ...fresh,
 });
 
@@ -63,6 +64,9 @@ export const router = createRouter({
     loginRoute, registerRoute, forgotRoute, resetRoute, confirmRoute,
   ]),
 });
+
+// A background fetch brought something new: run the loaders again, which now read it from the cache
+setOnNewData(() => void router.invalidate());
 
 // Makes links, params and navigation type-checked against the routes above
 declare module "@tanstack/react-router" {

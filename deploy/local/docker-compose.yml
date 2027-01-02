@@ -1,4 +1,10 @@
+# Local setup, built like production (compiled client, no live reload). Use this one for metrics.
 # First: cp .env.example .env (the .env file is not in git)
+# Run from this folder:
+#   Like production:   docker compose -f docker-compose.yml up --build --remove-orphans
+#   With live reload:  docker compose up --build
+# The second one also reads docker-compose.override.yml, which Compose picks up by itself.
+# Open http://localhost.
 include:
   - path: ../docker-compose.yml
     env_file: .env

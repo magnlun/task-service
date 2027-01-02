@@ -1,10 +1,12 @@
 # Live reload: changes in client/src and server/ show up without rebuilding.
-# Run from this folder, on top of the local setup:
-#   docker compose -f docker-compose-local.yml -f docker-compose-dev.yml up --build
-# Still http://localhost. Rebuild (--build) after changing package.json or requirements.txt.
+# Loaded automatically by "docker compose up", on top of docker-compose.yml.
+# Rebuild (--build) after changing package.json or requirements.txt.
 services:
   # Django's runserver restarts itself when a Python file changes
   server:
+    # Wins over the value in .env
+    environment:
+      DEBUG: "True"
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     volumes:
       - ../../server:/app
@@ -32,5 +34,7 @@ services:
   web:
     build: !reset null
     image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
     depends_on:
       - vite
